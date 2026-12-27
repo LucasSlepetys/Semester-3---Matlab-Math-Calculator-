@@ -1,0 +1,578 @@
+function Math3(subjectCode,startTool)
+%MATH3  Run this file to open the Mathematics 3 calculator.
+% Math3, Math3('LT'), Math3('FT') or Math3('VC'). The optional second
+% argument is a registered topic's function handle for direct entry.
+% Use the subject, topic and task menus in that order. Drafts and text
+% size belong to this window. All calculations run locally.
+% For direct calls use help LaplaceTransform, help DifferentialEquations
+% help SystemAnalysis or help FourierTransform. LT and FT use Symbolic Math Toolbox.
+%
+% Extend subjectCatalog below as topics become available. One topic
+% module serves a family of calculations and provides:
+%   f('@modes')                    -> cell array of visible task names
+%   f('@form',index)              -> field and demo specification
+%   f('@solve',index,values)      -> report with answer, preview, working,
+%                                    checks, graphs, plot and status
+%   [a,steps,r] = f(mode,...)     -> calculation without a window
+% A row starting with # is a heading, ! marks text, others are LaTeX.
+% Keep the folder and dependencies together. No backup file is required.
+if nargin<1,subjectCode='LT';end
+if nargin<2,startTool=[];end
+catalog=subjectCatalog();
+codes={catalog.code};
+entrySubject=find(strcmpi(codes,subjectCode),1);
+if isempty(entrySubject),error('Math3:Subject','Choose LT, FT or VC.');end
+lastTopic=ones(1,numel(catalog));
+lastModes=cell(1,numel(catalog));
+for k=1:numel(catalog)
+    lastModes{k}=ones(1,numel(catalog(k).tools));
+end
+if ~isempty(startTool)
+    if ~isa(startTool,'function_handle'),error('Math3:Tool','Choose a topic from the selected subject.');end
+    selected=find(cellfun(@(x)isequal(x,startTool),catalog(entrySubject).tools),1);
+    if isempty(selected),error('Math3:Tool','The selected subject does not include that topic.');end
+    lastTopic(entrySubject)=selected;
+end
+solver=[];available=false;intro={};
+ink=[.079 .15 .24];muted=[.28 .36 .43];teal=[.005 .39 .36];
+white=[1 1 1];gray=[.935 .955 .97];pale=[.89 .965 .945];red=[.69 .18 .08];
+screen=get(groot,'ScreenSize');
+w=min(1360,screen(3)-70);h=min(800,screen(4)-115);
+win=uifigure('Name','Mathematics 3','Tag','SDU_Laplace',...
+    'AutoResizeChildren','off','Color',white,'Visible','off','Position',[40 55 w h]);
+movegui(win,'center')
+layout=uigridlayout(win,[1 2],'Padding',[0 0 0 0],'ColumnSpacing',0,...
+    'ColumnWidth',{350,'1x'},'BackgroundColor',white);
+form=uigridlayout(layout,[6 1],'Padding',[14 10 14 12],...
+    'RowHeight',{20,34,33,34,'1x',40},'RowSpacing',6,'BackgroundColor',gray);
+badge=note(form,'MATHEMATICS 3',13,teal,true);badge.Tag='lecture';
+subject=uidropdown(form,'Items',{catalog.title},'ItemsData',1:numel(catalog),...
+    'Value',entrySubject,'FontSize',15,'FontWeight','bold','BackgroundColor',teal,...
+    'FontColor',white,'Tag','subject','ValueChangedFcn',@switchSubject,'Tooltip','Subject');
+tool=uidropdown(form,'Items',{'Choose a topic'},'FontSize',14,'FontWeight','bold',...
+    'BackgroundColor',white,'FontColor',ink,'Tooltip','Topic',...
+    'Tag','tool','ValueChangedFcn',@switchTool);
+bar=uigridlayout(form,[1 2],'Padding',[0 0 0 0],'ColumnWidth',{'1x',66},...
+    'ColumnSpacing',7,'BackgroundColor',gray);
+mode=uidropdown(bar,'Items',{'Choose task'},'FontSize',14,'BackgroundColor',white,...
+    'FontColor',ink,'Tag','mode','ValueChangedFcn',@switchMode);
+demoBtn=btn(bar,'Demo',@demo,white,teal,'demo');
+holder=uipanel(form,'BorderType','none','BackgroundColor',gray);
+go=btn(form,'Solve',@solve,teal,white,'solve');go.FontSize=16;
+out=uigridlayout(layout,[4 1],'Padding',[14 12 14 12],'RowSpacing',9,...
+    'RowHeight',{34,36,32,'1x'},'BackgroundColor',white);
+head=uigridlayout(out,[1 3],'Padding',[0 0 0 0],'ColumnSpacing',6,...
+    'ColumnWidth',{'1x',84,54},'BackgroundColor',white);
+state=note(head,'',15,teal,true);state.Tag='status';
+editBtn=btn(head,'Inputs',@(~,~)toggle(true),gray,ink,'edit');
+larger=btn(head,'A +',@scale,gray,ink,'scale');larger.Tooltip='Toggle larger equations and explanations.';
+tabs=uigridlayout(out,[1 4],'Padding',[0 0 0 0],'ColumnSpacing',6,...
+    'ColumnWidth',{'1x','1x','1x','1x'},'BackgroundColor',white);
+names={'Answer','Working','Checks','Graphs'};tab=cell(1,4);
+for k=1:4
+    tab{k}=btn(tabs,names{k},@(~,~)show(k,1),gray,ink,names{k});
+end
+nav=uigridlayout(out,[1 3],'Padding',[0 0 0 0],'ColumnSpacing',6,...
+    'ColumnWidth',{64,'1x',64},'BackgroundColor',white);
+prev=btn(nav,'Back',@navigate,gray,ink,'back');
+picker=uidropdown(nav,'Items',{'Overview'},'FontSize',13,'BackgroundColor',white,...
+    'FontColor',ink,'Tag','section','ValueChangedFcn',@navigate);
+next=btn(nav,'Next',@navigate,gray,ink,'next');
+page=uipanel(out,'BorderType','none','BackgroundColor',white,'Tag','page');
+summary=[]; view=1;section=1; fs=14; busy=false; narrow=false;
+cache=containers.Map('KeyType','char','ValueType','double');
+widthUsed=0;heightUsed=0;showForm=true;message=''; 
+drafts=containers.Map('KeyType','char','ValueType','any');
+key='';controls={};fields=[];spec=[];presets=[];
+win.Visible='on';drawnow
+win.SizeChangedFcn=@resize;
+resize([],[])
+switchSubject([],[])
+    function h=note(parent,str,sz,col,bold)
+        h=uilabel(parent,'Text',str,'FontSize',sz,'FontColor',col,'WordWrap','on','Interpreter','none');
+        if bold,h.FontWeight='bold';end
+    end
+    function h=btn(parent,str,cb,bg,col,tag)
+        h=uibutton(parent,'Text',str,'ButtonPushedFcn',cb,'FontWeight','bold',...
+            'FontSize',13,'FontColor',col,'BackgroundColor',bg,'Tag',tag);
+    end
+    function h=area(parent,tag)
+        h=uitextarea(parent,'FontName','Consolas','FontSize',15,'FontColor',ink,...
+            'BackgroundColor',white,'Tag',tag,'WordWrap','on','ValueChangedFcn',@dirty,'ValueChangingFcn',@dirty);
+    end
+    function switchSubject(~,~)
+        if busy,return;end
+        currentSubject=catalog(subject.Value);
+        available=~isempty(currentSubject.tools);
+        intro={};
+        if available && currentSubject.symbolic && isempty(which('sym'))
+            available=false;
+            intro={'#Symbolic Math Toolbox required','!Choose a different subject or install the toolbox for this subject.'};
+        end
+        tool.Enable=available;mode.Enable=available;
+        demoBtn.Enable=available;go.Enable=available;
+        if ~available
+            if ~isempty(key),drafts(key)=readForm();end
+            key='';solver=[];controls={};spec=[];presets=[];summary=[];message='';win.UserData=[];
+            delete(holder.Children);
+            badge.Text=['MATHEMATICS 3    /    ' currentSubject.code];
+            win.Name=['Mathematics 3   |   ' currentSubject.title];
+            tool.ItemsData=[];tool.Items={'No topics available'};tool.Tooltip='Topic';
+            mode.ItemsData=[];mode.Items={'No tasks available'};mode.Tooltip='Task';
+            if isempty(intro)
+                intro={['#' currentSubject.title],...
+                    ['!No calculators yet. Start ' currentSubject.code '1 in the tutor to add the first task here.'],...
+                    ['!Guide    ' currentSubject.guide],...
+                    '!Choose Laplace Transform to return to your saved inputs.'};
+            end
+            state.Text=intro{1}(2:end);state.FontColor=muted;
+            fields=uigridlayout(holder,[2 1],'RowHeight',{'fit','1x'},...
+                'ColumnWidth',{'1x'},'BackgroundColor',gray,'Padding',[0 8 8 0],'Scrollable','on');
+            note(fields,intro{2}(2:end),14,ink,false);
+            toggle(true);show(1,1);return
+        end
+        tool.ItemsData=[];tool.Items=currentSubject.names;
+        tool.ItemsData=1:numel(currentSubject.tools);
+        tool.Value=lastTopic(subject.Value);
+        switchTool([],[])
+    end
+    function switchTool(~,~)
+        if busy || ~available,return;end
+        entry=catalog(subject.Value);
+        lastTopic(subject.Value)=tool.Value;
+        solver=entry.tools{tool.Value};
+        tool.Tooltip=entry.names{tool.Value};
+        win.Name=['Mathematics 3   |   ' entry.title '   |   ' entry.names{tool.Value}];
+        namesHere=solver('@modes');
+        mode.ItemsData=[];mode.Items=namesHere;mode.ItemsData=1:numel(namesHere);
+        mode.Value=lastModes{subject.Value}(tool.Value);
+        switchMode([],[])
+    end
+    function vals=readForm()
+        vals=cell(1,numel(controls));
+        for n=1:numel(controls)
+            vals{n}=strtrim(strjoin(cellstr(string(controls{n}.Value)),newline));
+        end
+    end
+    function switchMode(~,~)
+        if busy || ~available,return;end
+        if ~isempty(key),drafts(key)=readForm();end
+        busy=true;
+        lastModes{subject.Value}(tool.Value)=mode.Value;
+        key=sprintf('%s/%d/%d',catalog(subject.Value).code,tool.Value,mode.Value);
+        spec=solver('@form',mode.Value);
+        badge.Text=['MATHEMATICS 3    /    ' char(spec.lecture)];
+        mode.Tooltip=mode.Items{mode.Value};
+        delete(holder.Children);
+        n=numel(spec.labels);controls=cell(1,n);
+        pairs=[];
+        if isfield(spec,'pairs'),pairs=spec.pairs;end
+        hasExtras=isfield(spec,'presets') && ~isempty(spec.presets);
+        heights={'fit'};
+        if hasExtras,heights{end+1}=32;end
+        for j=1:n
+            if ismember(j-1,pairs),continue;end
+            heights=[heights {'fit',spec.heights(j)}]; %#ok<AGROW>
+        end
+        heights=[heights {'fit','fit'}];
+        fields=uigridlayout(holder,[numel(heights) 2],'RowHeight',heights,...
+            'ColumnWidth',{'1x','1x'},'Padding',[0 3 16 8],'RowSpacing',5,...
+            'ColumnSpacing',8,'Scrollable','on','BackgroundColor',gray);
+        h1=note(fields,char(spec.hint),13,muted,false);
+        h1.Layout.Row=1;h1.Layout.Column=[1 2];row=2;
+        presets=[];
+        if hasExtras
+            extras=[{'Load a preset...'} reshape(spec.presets,1,[])];
+            presets=uidropdown(fields,'Items',extras,'ItemsData',0:numel(extras)-1,...
+                'Value',0,'Tag','presets','FontSize',13,'BackgroundColor',white,...
+                'FontColor',teal,'ValueChangedFcn',@preset);
+            presets.Layout.Row=row;presets.Layout.Column=[1 2];row=row+1;
+        end
+        for j=1:n
+            if ismember(j,pairs)
+                col=1;
+            elseif ismember(j-1,pairs)
+                col=2;
+            else
+                col=[1 2];
+            end
+            label=note(fields,char(spec.labels{j}),14,ink,true);
+            label.Layout.Row=row;label.Layout.Column=col;
+            tag=sprintf('input%d',j);
+            if isfield(spec,'choices') && numel(spec.choices)>=j && ~isempty(spec.choices{j})
+                controls{j}=uidropdown(fields,'Items',spec.choices{j},...
+                    'FontSize',14,'Tag',tag,'BackgroundColor',white,'FontColor',ink,...
+                    'ValueChangedFcn',@dirty);
+            else
+                controls{j}=area(fields,tag);
+            end
+            controls{j}.Layout.Row=row+1;controls{j}.Layout.Column=col;
+            if ~ismember(j,pairs),row=row+2;end
+        end
+        foot=note(fields,char(spec.note),13,muted,false);
+        foot.Layout.Row=row;foot.Layout.Column=[1 2];
+        req=note(fields,catalog(subject.Value).note,12,muted,false);
+        req.Layout.Row=row+1;req.Layout.Column=[1 2];
+        busy=false;
+        toggle(true)
+        if isKey(drafts,key),fill(drafts(key));else,fill(spec.demo);end
+    end
+    function dirty(~,~)
+        if ~available || busy || (isempty(summary) && isempty(message) && startsWith(state.Text,'Edited')),return;end
+        summary=[];message='';state.Text='Edited    /    press Solve';state.FontColor=muted;
+        show(1,1)
+    end
+    function fill(vals)
+        for j=1:numel(controls)
+            if isa(controls{j},'matlab.ui.control.DropDown')
+                controls{j}.Value=char(vals{j});
+            else
+                controls{j}.Value=cellstr(splitlines(string(vals{j})));
+            end
+        end
+        summary=[];message='';state.Text='Ready    /    press Solve';state.FontColor=teal;
+        drawnow
+        if ~isvalid(win),return;end
+        scroll(fields,'top');show(1,1)
+    end
+    function preset(~,~)
+        if busy || presets.Value==0,return;end
+        values=spec.examples{presets.Value};presets.Value=0;fill(values)
+    end
+    function demo(~,~)
+        if ~available || busy,return;end
+        fill(spec.demo)
+    end
+    function toggle(flag)
+        showForm=flag;
+        if narrow
+            if flag
+                delete(page.Children)
+                form.Visible='on';out.Visible='off';layout.ColumnWidth={'1x',0};
+            else
+                form.Visible='off';out.Visible='on';layout.ColumnWidth={0,'1x'};
+            end
+            editBtn.Visible='on';head.ColumnWidth={'1x',64,46};
+        else
+            form.Visible='on';out.Visible='on';editBtn.Visible='off';head.ColumnWidth={'1x',0,50};
+            layout.ColumnWidth={max(322,min(388,round(.315*win.Position(3)))),'1x'};
+        end
+    end
+    function scale(~,~)
+        if fs==14,fs=17;larger.Text='A -';else,fs=14;larger.Text='A +';end
+        show(view,section)
+    end
+    function navigate(src,~)
+        if strcmp(src.Tag,'back'),dest=section-1;elseif strcmp(src.Tag,'next'),dest=section+1;else,dest=picker.Value;end
+        show(view,dest)
+    end
+    function resize(~,~)
+        if ~isvalid(win),return;end
+        narrow=win.Position(3)<790;
+        toggle(showForm)
+        if ~busy && (~narrow || ~showForm) 
+            if abs(win.Position(3)-widthUsed)>2 || abs(win.Position(4)-heightUsed)>2
+                show(view,section)
+            end
+        end
+    end
+    function solve(~,~)
+        if busy || ~available,return;end
+        busy=true;summary=[];win.UserData=[];message='';subject.Enable='off';demoBtn.Enable='off';tool.Enable='off';mode.Enable='off';go.Enable='off';go.Text='Calculating...';
+        state.Text='Calculating...';state.FontColor=muted;
+        delete(page.Children);drawnow
+        try
+            values=readForm();
+            s=solver('@solve',mode.Value,values);
+            if ~isvalid(win),return;end
+            current=readForm();
+            if ~isequal(current,values)
+                state.Text='Edited    /    press Solve';state.FontColor=muted;
+            else
+                summary=s;
+                state.Text=char(s.status);state.FontColor=teal;
+                if contains(lower(state.Text),'incorrect'),state.FontColor=red;
+                elseif contains(lower(state.Text),'inconclusive'),state.FontColor=muted;end
+            end
+        catch err
+            if ~isvalid(win),return;end
+            summary=[];message=err.message;state.Text='Check input';state.FontColor=red;
+        end
+        subject.Enable='on';demoBtn.Enable='on';tool.Enable='on';mode.Enable='on';go.Enable='on';go.Text='Solve';busy=false;
+        toggle(false)
+        show(1,1)
+    end
+
+    function show(whichView,number)
+        if busy || ~isvalid(win),return;end
+        busy=true;
+        delete(page.Children)
+        win.UserData=summary;
+        if isempty(summary),whichView=1;end
+        view=whichView;
+        for i=1:4
+            tab{i}.Enable=i==1 || (~isempty(summary) && ((i~=4 || ~isempty(summary.graphs)) && (i~=3 || ~isempty(summary.checks)) && (i~=2 || ~isempty(summary.working))));
+            if view==i
+                tab{i}.BackgroundColor=ink;tab{i}.FontColor=white;
+            else
+                tab{i}.BackgroundColor=gray;tab{i}.FontColor=ink;
+            end
+        end
+        page.BackgroundColor=white;
+        if isempty(summary)
+            titles={'Input'};pages={{'!Edit the inputs, then press Solve.'}};
+            if ~isempty(intro),pages={intro};end
+            if ~isempty(message),pages={{'#Check input',['!' message]}};end
+        elseif view==1
+            page.BackgroundColor=pale;
+            titles={'Answer'};
+            pages={[reshape(summary.answer,1,[]) reshape(summary.preview,1,[])]};
+        elseif view==4
+            titles=summary.graphs;
+        elseif view==2
+            if isfield(summary,'workTabs') && ~isempty(summary.workTabs)
+                titles=summary.workTabs;pages=summary.workPages;
+            else
+                [titles,pages]=workPages(summary.working);
+            end
+        else
+            [titles,pages]=workPages(summary.checks);
+        end
+        N=numel(titles);section=max(1,min(number,N));
+        if N>1
+            nav.Visible='on';out.RowHeight={34,36,32,'1x'};
+            labels=cell(1,N);
+            for j=1:N,labels{j}=sprintf('%d/%d    %s',j,N,titles{j});end
+            picker.ItemsData=[];picker.Items=labels;picker.ItemsData=1:N;picker.Value=section;
+            picker.Tooltip=titles{section};
+            prev.Enable=section>1;next.Enable=section<N;
+        else
+            nav.Visible='off';out.RowHeight={34,36,0,'1x'};
+        end
+        drawnow
+        if ~isvalid(win),return;end
+        widthUsed=win.Position(3);heightUsed=win.Position(4);
+        if narrow && showForm,busy=false;return;end
+        % InnerPosition can still refer to the previous frame during a
+        % resize callback. Use the actual window and grid allocation.
+        areaWidth=widthUsed-layout.ColumnWidth{1}-sum(out.Padding([1 3]));
+        try
+            if view==4
+                grid=uigridlayout(page,[1 1],'Padding',[3 4 3 4],'BackgroundColor',white);
+                ax=uiaxes(grid);summary.plot(ax,section,fs/14)
+            else
+                paintPage(page,pages{section},fs,ink,teal,cache,areaWidth);
+            end
+        catch err
+            if ~isvalid(win),return;end
+            delete(page.Children);
+            paintPage(page,{'#Display unavailable',['!' err.message]},fs,ink,red,cache,areaWidth)
+        end
+        busy=false;
+        if isvalid(win) && (~narrow || ~showForm) && ...
+                (abs(win.Position(3)-widthUsed)>2 || abs(win.Position(4)-heightUsed)>2)
+            resize([],[])
+        end
+    end
+end
+
+function catalog=subjectCatalog()
+% Add a topic by appending its label and its function handle in the same
+% position. Keep the LT order stable. A subject with no tools is a guide
+% only. Do not register unimplemented tasks.
+catalog(1)=struct('code','LT','title','Laplace Transform',...
+    'guide','Laplace-MATLAB-Guide.md','symbolic',true,...
+    'names',{{'Signals and transforms','Differential equations','System analysis'}},...
+    'tools',{{@LaplaceTransform,@DifferentialEquations,@SystemAnalysis}},...
+    'note','Use * for products and ^ for powers. Time in seconds. Requires Symbolic Math Toolbox.');
+catalog(2)=struct('code','FT','title','Fourier Transform',...
+    'guide','Fourier-MATLAB-Guide.md','symbolic',true,...
+    'names',{{'Continuous Fourier'}},'tools',{{@FourierTransform}},...
+    'note','Use * and ^. Time in seconds, w in rad/s. Requires Symbolic Math Toolbox.');
+catalog(3)=struct('code','VC','title','Vector Calculus',...
+    'guide','Vector Calculus-MATLAB-Guide.md','symbolic',false,...
+    'names',{{}},'tools',{{}},'note','Use * for products and ^ for powers. Check coordinates, bounds and orientation.');
+end
+
+function [titles,pages]=workPages(L)
+% Group short related sections but keep long derivations separate.
+L=reshape(L,1,[]);idx=find(startsWith(L,'#'));
+if isempty(idx) || idx(1)~=1,idx=[1 idx];end
+idx=[idx numel(L)+1];titles={};pages={};k=1;
+while k<numel(idx)
+    last=k+1;
+    while last<numel(idx) && idx(last+1)-idx(k)<=9
+        last=last+1;
+    end
+    pages{end+1}=L(idx(k):idx(last)-1); %#ok<AGROW>
+    name=regexprep(L{idx(k)},'^#\d*\s*','');
+    if ~startsWith(L{idx(k)},'#'),name='Calculation';end
+    if numel(name)>28,name=[name(1:25) '...'];end
+    titles{end+1}=name; %#ok<AGROW>
+    k=last;
+end
+end
+
+function paintPage(parent,lines,fs,ink,accent,cache,areaWidth)
+% Measure each rendered formula in a separate intrinsic-width column.
+% A nested fraction therefore takes both its true height and true width.
+% Widths are cached by font size and formula, never by the screen size.
+lines=cellfun(@strtrim,lines(:).','UniformOutput',false);
+margin=64;mathSize=fs+3;
+width=max(110,areaWidth-margin);
+id=0;
+for pass=1:18
+    widths=measureLines(parent,lines,mathSize,cache);
+    big=find(widths>width);
+    if isempty(big),break;end
+    for j=fliplr(big(:).')
+        z=lines{j};
+        [pair,id]=splitEquation(z,id);
+        if pass==18 || isempty(pair)
+            % An indivisible, excessively long numeral or unsupported token.
+            % Retain all characters and explicitly label the exact source.
+            pair={'!Exact LaTeX for an indivisible expression',['!' z]};
+        end
+        lines=[lines(1:j-1) pair lines(j+1:end)];
+    end
+end
+g=uigridlayout(parent,[numel(lines) 1],'ColumnWidth',{'1x'},...
+    'RowHeight',repmat({'fit'},1,numel(lines)),'Padding',[15 16 24 16],...
+    'BackgroundColor',parent.BackgroundColor,'Scrollable','on','RowSpacing',11);
+for j=1:numel(lines)
+    z=lines{j};
+    if startsWith(z,'#') || startsWith(z,'!')
+        col=ink;weight='normal';sizeText=fs;
+        if z(1)=='#',col=accent;weight='bold';sizeText=fs+1;end
+        step=max(10,floor(width/(sizeText+1)));
+        body=regexprep(z(2:end),['(\S{' num2str(step) '})(?=\S)'],['$1' newline]);
+        uilabel(g,'Text',body,'FontSize',sizeText,'FontColor',col,'WordWrap','on',...
+            'FontWeight',weight,'Interpreter','none');
+    else
+        uilabel(g,'Text',['$$' z '$$'],'FontSize',mathSize,'Interpreter','latex',...
+            'FontColor',ink,'UserData',[cache([num2str(mathSize) '/' z]) width]);
+    end
+end
+drawnow
+end
+
+function widths=measureLines(parent,lines,sz,cache)
+prefix=[num2str(sz) '/'];
+widths=zeros(size(lines));
+ids=find(~startsWith(lines,'#') & ~startsWith(lines,'!'));
+if isempty(ids),return;end
+keys=strcat(prefix,lines(ids));
+todo=unique(keys(~isKey(cache,keys)),'stable');
+for first=1:36:numel(todo)
+    group=todo(first:min(numel(todo),first+35));n=numel(group);
+    probe=uipanel(parent,'Position',[1 1 4 4],'BorderType','none','BackgroundColor',parent.BackgroundColor);
+    cleanup=onCleanup(@()delete(probe));
+    grid=uigridlayout(probe,[1 n],'Padding',[0 0 0 0],'ColumnSpacing',0,...
+        'ColumnWidth',repmat({'fit'},1,n),'RowHeight',{'fit'},'Scrollable','on',...
+        'BackgroundColor',parent.BackgroundColor);
+    labels=gobjects(1,n);
+    for j=1:n
+        labels(j)=uilabel(grid,'Text',['$$' group{j}(numel(prefix)+1:end) '$$'],...
+            'FontSize',sz,'Interpreter','latex');
+    end
+    elapsed=tic;last=zeros(1,n);stable=0;
+    while toc(elapsed)<4
+        drawnow;pause(.035)
+        if ~isvalid(parent),return;end
+        pos=vertcat(labels.Position);w=pos(:,3).';
+        if all(w>0) && ~any(w==31 & pos(:,4).'==22) && isequal(w,last)
+            stable=stable+1;
+            if stable>=2,break;end
+        else
+            stable=0;
+        end
+        last=w;
+    end
+    for j=1:n
+        if w(j)>0 && ~(w(j)==31 && pos(j,4)==22)
+            cache(group{j})=ceil(w(j));
+        else
+            cache(group{j})=numel(group{j})*sz;
+        end
+    end
+    clear cleanup
+end
+for j=1:numel(ids),widths(ids(j))=cache(keys{j});end
+end
+
+function [pair,id]=splitEquation(z,id)
+% Only break outside braces, exponents, function arguments and brackets.
+% Inside a large fraction or grouped product define an auxiliary quantity
+% instead of cutting through a denominator or stretching a delimiter.
+pair={};idx=cutPositions(z);n=numel(z);
+if ~isempty(idx)
+    % Prefer intact list elements and individual polynomial terms.
+    % Reserve a product split for terms that are themselves too wide.
+    cuts=idx(z(idx)==',');
+    if isempty(cuts),cuts=idx(ismember(z(idx),'+-'));end
+    if ~isempty(cuts),idx=cuts;end
+    [~,i]=min(abs(idx-(n+1)/2));
+    k=idx(i);
+    a=strtrim(z(1:k-1));b=strtrim(z(k:end));
+    if endsWith(a,'\quad') || endsWith(a,'\qquad')
+        a=regexprep(a,'\\q?quad$','');
+    end
+    if startsWith(b,'\,')
+        b=['\cdot ' b(3:end)];
+    elseif startsWith(b,',')
+        a=[a ','];b=strtrim(regexprep(b,'^,\s*(\\q?quad)?',''));
+    end
+    if ~isempty(a) && ~isempty(b),pair={a,b};return;end
+end
+% Find matched groups, including the braces within a \frac. Extract only
+% complete expressions with a legal inner line break.
+stack=[];best=[];amount=0;
+for k=1:n
+    if k>1 && z(k-1)=='\',continue;end
+    if ismember(z(k),'([{')
+        stack(end+1)=k; %#ok<AGROW>
+    elseif ismember(z(k),')]}') && ~isempty(stack)
+        a=stack(end);stack(end)=[];b=k-1;
+        if b>=6 && strcmp(z(b-5:b),'\right'),b=b-6;end
+        if b-a>max(9,amount) && ~isempty(cutPositions(z(a+1:b)))
+            amount=b-a;best=[a b];
+        end
+    end
+end
+if ~isempty(best)
+    id=id+1;name=['D_{' num2str(id) '}'];a=best(1);b=best(2);
+    if ~isempty(regexp(z(a+1:b),'(?<![a-z\\])t(?![a-z])','once'))
+        name=[name '(t)'];
+    elseif ~isempty(regexp(z(a+1:b),'(?<![a-z\\])s(?![a-z])','once'))
+        name=[name '(s)'];
+    end
+    pair={[z(1:a) name z(b+1:end)],[name '=' z(a+1:b)]};
+end
+end
+
+function idx=cutPositions(z)
+idx=[];depth=0;
+for k=1:numel(z)
+    c=z(k);
+    if ismember(c,'([{')
+        depth=depth+1;
+    elseif ismember(c,')]}')
+        depth=max(0,depth-1);
+    elseif depth==0 && k>1 && k<numel(z)
+        if ismember(c,'+-=,') && ~ismember(z(k-1),'^_=\')
+            if ~isempty(strtrim(z(1:k-1))) && ~isempty(strtrim(z(k+1:end)))
+                idx(end+1)=k; %#ok<AGROW>
+            end
+        elseif c=='\' && startsWith(z(k:end),'\,') && k>3 && k<numel(z)-3
+            idx(end+1)=k; %#ok<AGROW>
+        elseif c=='\' && startsWith(z(k:end),'\longleftrightarrow')
+            idx(end+1)=k; %#ok<AGROW>
+        end
+    end
+end
+if ~isempty(idx)
+    useful=idx(idx>3 & idx<numel(z)-2);
+    if ~isempty(useful),idx=useful;end
+end
+end
+
