@@ -12,11 +12,18 @@ function [a,steps,r]=FourierTransform(mode,varargin)
 % Overlaps add. Optional F(w) follows the plot limit.
 % [G,steps,r]=FourierTransform('properties','2/(3+j*w)','f(t)*cos(6*t)',12)
 % [G,steps,r]=FourierTransform('properties','2*exp(-3*t)*H(t)','f(t-4)',10)
+% [G,steps,r]=FourierTransform('properties','2*sgn(t)','F(t)*(j/3)',12)
 % Older '3 | both | 4','dual; cos 5' inputs remain available.
 % [g,steps,r]=FourierTransform('inverse','6*exp(-3*j*w)/(2+j*w)',10,'','auto')
 % [H,steps,r]=FourierTransform('ode',"2y'(t)+7y(t)=3u(t)",12)
 % [H,steps,r]=FourierTransform('ode','1 4 8','2 3',12)
-% Modes 1 to 7 also accepted. Use w in rad/s, j or i, sinc(x)=sin(x)/x.
+% [F,steps,r]=FourierTransform('generalized','2*cos(3*t)+sin(5*t)',10)
+% r.lines contains [angular frequency, complex area], r.reg excludes those lines.
+% Interpret simple poles by principal value and double poles by finite part.
+% [a,steps,r]=FourierTransform('classification','t^3*exp(-abs(t))',8)
+% Piecewise: one expression, condition per line, or piecewise(t<0,-1,1).
+% a.kind, a.parity, a.spectrum, a.integrability concern the full time axis.
+% Modes 1 to 9 also accepted. Use w in rad/s, j or i, sinc(x)=sin(x)/x.
 % Pass rows as formula | lower | upper, separated by ; or newlines.
 % All intervals are zero outside. Endpoint conventions do not affect F.
 % Each piece is a real polynomial of degree <=2 times exp(b*t), b real.
@@ -27,7 +34,7 @@ function [a,steps,r]=FourierTransform(mode,varargin)
 % xy=[r.re r.im]. r.preview, r.working, r.checks are the app's typeset rows.
 a=[];steps={};r=[];
 if nargin==0,Math3('FT',@FourierTransform);return;end
-names={'Transform by intervals','Cartesian spectrum','Polar spectrum','Linearity','Apply properties','Inverse by shifts','ODE by differentiation'};
+names={'Transform by intervals','Cartesian spectrum','Polar spectrum','Linearity','Apply properties','Inverse by shifts','ODE by differentiation','Generalized transforms','Signal classification'};
 if ischar(mode) || (isstring(mode) && isscalar(mode))
     switch lower(strtrim(char(mode)))
         case '@modes',a=names;return
@@ -40,6 +47,8 @@ if ischar(mode) || (isstring(mode) && isscalar(mode))
         case {'properties','apply properties'},mode=5;
         case {'inverse','inverse by shifts'},mode=6;
         case {'ode','ode by differentiation'},mode=7;
+        case {'generalized','generalised','generalized transforms'},mode=8;
+        case {'classify','classification','signal classification'},mode=9;
         otherwise,error('FT:Task','Choose a task from FourierTransform(''@modes'').');
     end
 end
@@ -53,6 +62,7 @@ switch mode
     case 2,a=[r.re r.im];
     case 3,a=[r.magnitude r.phase];
     case 6,a=r.g;
+    case 9,a=r.classification;
     otherwise,a=r.F;
 end
 steps=r.working;
@@ -107,7 +117,7 @@ switch k
         s.lecture='FT3';
         s.labels={'1. Given F(w) or f(t)','2. Find the FT of g(t) =','Graph range +/- (rad/s)','Your G(w)  (optional)'};
         s.heights=[52 52 35 42];
-        s.hint=['Pick a property first, then edit the example. In box 2, f(t) is the original signal. ' ...
+        s.hint=['Type directly or load a preset before editing. In box 2, f(t) is the original signal. ' ...
             'F(t) is the spectrum F(w) with w replaced by t.'];
         % Keep each menu label with its editable inputs. No solver depends on the order.
         choices={...
@@ -132,8 +142,8 @@ switch k
         s.presets=choices(:,1).';
         s.examples=choices(:,2).';
         s.demo=s.examples{1};
-        s.note=sprintf(['1   Enter the given F(w) or f(t). Use F alone for a general result. H(t) is the step.\n' ...
-            '2   Match the signal you need to transform. Duality uses capital F(t). Keep any factor outside it.']);
+        s.note=sprintf(['1   Enter F(w) or f(t), including sgn(t). H(t) is the step. Use F alone for a general pair.\n' ...
+            '2   Use capital F(t) for duality. Real or complex factors work on either side, e.g. F(t)*(j/3).']);
     case 6
         s.lecture='FT3';
         s.labels={'Given G(w)','Plot to +/- (rad/s)','Your g(t)  (optional)','Required shift property'};
@@ -157,13 +167,48 @@ switch k
             {'y'''' + 4y'' + 8y = 2u'' + 3u','','12',''},{'y'''''' + 7y'''' + 15y'' + 9y = 2u'''' + u','','12',''}};
         s.note=['Put y on the left and u on the right. Real constant coefficients, up to order 6. ' ...
             'No initial values. For old lists only, enter y then u coefficients, highest order first.'];
-    otherwise,error('FT:Task','Choose task 1 to 7.');
+    case 8
+        s.lecture='FT4';
+        s.labels={'Signal f(t)  (whole expression)','Plot to +/- (rad/s)','Your F(w)  (optional)'};
+        s.heights=[72 36 58];
+        s.hint=['Enter a signal or load a preset first. It resets all three fields. ' ...
+            'Edit the numbers, then Solve. The range only affects graphs.'];
+        s.demo={'2*cos(3*t)+sin(5*t)','9',''};
+        s.presets={'Phasors + linearity · sin and cos','2nd shift · delayed impulse',...
+            'Duality + 1st shift · DC and tone','Signum · damping limit',...
+            'Linearity · step from signum','Duality · reciprocal',...
+            'Duality + derivative · double pole'};
+        s.examples={s.demo,{'3*delta(t-2)-delta(t+1)','8',''},...
+            {'2+3*exp(-4*j*t)','8',''},{'2*sgn(t)','8',''},...
+            {'3*H(t-2)','8',''},{'3/(t+2)','8',''},{'2/(t-3)^2','8',''}};
+        s.note=['Use delta, sgn, H, sin, cos, exp(j*b*t), constants or reciprocal powers 1 and 2. ' ...
+            'Add up to 16 terms. For your answer use w, j and delta(w-b).'];
+    case 9
+        s.lecture='FT4';
+        s.labels={'Signal f(t)  (formula or pieces)','Plot to +/- (s)  (optional)'};
+        s.heights=[102 36];
+        s.hint=['Type a formula or one piece per line, e.g. t^2, -2 <= t < 2. ' ...
+            'A preset replaces both boxes. The plot range only changes the graphs.'];
+        s.note=['Use i or j, exp, sin, cos, abs, H, sgn or delta. ' ...
+            'Try piecewise(t<0,-1,1). ' ...
+            'Unlisted times are zero. Use Inf for infinity.'];
+        s.presets={'Symmetry · one formula','Piecewise · one line per piece',...
+                   'Piecewise · conditions in one line','Complex signal · real and imaginary',...
+                   'Symmetry · shifted steps','Impulses · positions and areas'};
+        s.examples={{'t^3*exp(-abs(t))','8'},...
+            {sprintf('t+3, -3 <= t < 0\n3-t, 0 <= t <= 3'),'5'},...
+            {'piecewise(t<0, exp(2*t), 2*exp(-t))','4'},...
+            {'(1+j*t)*exp(-t^2)','3'},...
+            {'H(t+2)-H(t-4)','6'},...
+            {'2*delta(t-3)-2*delta(t+3)','5'}};
+        s.demo=s.examples{1};
+    otherwise,error('FT:Task','Choose task 1 to 9.');
 end
 end
 
 function r=ftReport(k,v)
-counts=[3 4 4 3 4 4 4];
-if ~isnumeric(k) || ~isscalar(k) || ~ismember(k,1:7) || ~iscell(v) || isempty(v) || numel(v)>counts(k)
+counts=[3 4 4 3 4 4 4 3 2];
+if ~isnumeric(k) || ~isscalar(k) || ~ismember(k,1:9) || ~iscell(v) || isempty(v) || numel(v)>counts(k)
     error('FT:Fields','Choose a task and supply its fields in order.');
 end
 v(end+1:counts(k))={''};
@@ -175,6 +220,8 @@ for n=1:numel(v)
     v{n}=strtrim(v{n});
 end
 t=sym('t','real');w=sym('w','real');
+if k==9,r=classReportFT(v,t,w);return;end
+if k==8,r=generalReportFT(v,t,w);return;end
 if k>=5,r=propertyReportFT(k,v,t,w);return;end
 if isempty(v{2})
     if k==1,v{2}='Inf';else,v{2}='10';end
@@ -501,7 +548,12 @@ s=regexprep(s,'t\\,(\d+)j','$1jt');
 s=strtrim(s);
 end
 
-function out=readFT(raw,kind,label)
+function [out,atoms]=readFT(raw,kind,label)
+% In generalized expressions keep each distribution separate until its
+% argument and coefficient have been checked. Other modes never see tokens.
+signal=strcmp(kind,'generalTime');dist=signal || strcmp(kind,'generalW');
+atoms=struct('z',{},'name',{},'arg',{});
+if dist,kind='w';end
 % Recursive, scalar arithmetic only. No workspace lookup or evaluation.
 raw=strtrim(raw);
 if isempty(raw),error('FT:Missing','%s is empty.',label);end
@@ -561,6 +613,30 @@ end
     end
     function x=atom()
         token=tokens{pos};pos=pos+1;
+        if dist && (ismember(token,{'delta','dirac','sgn'}) || ...
+                (signal && ismember(token,{'sin','cos','exp','sign','H','heaviside'})))
+            if ~strcmp(tokens{pos},'('),error('FT:Parse','Use parentheses after the function name.');end
+            pos=pos+1;before=numel(atoms);arg=addTerms();closing();
+            if numel(atoms)~=before
+                error('FT:Parse','Use one function at a time with an affine argument, e.g. 3*t-2.');
+            end
+            if strcmp(token,'sgn'),token='sign';end
+            if strcmp(token,'H'),token='heaviside';end
+            if strcmp(token,'delta'),token='dirac';end
+            if ~strcmp(token,'exp') && ~zeroFT(imag(arg))
+                error('FT:Parse','Use a real argument for this function.');
+            end
+            if ~signal && strcmp(token,'sign'),x=sign(arg);return;end
+            % A constant phase or trigonometric coefficient is a scalar,
+            % not another time-dependent factor in the signal.
+            if signal && ~has(arg,sym('t','real')) && ~strcmp(token,'dirac')
+                x=generalValueFT(token,arg);
+                return
+            end
+            x=sym(sprintf('ftAtom%d',before+1));
+            atoms(end+1)=struct('z',x,'name',token,'arg',arg);
+            return
+        end
         switch token
             case '('
                 x=addTerms();closing();
@@ -598,7 +674,7 @@ end
             case 'pi'
                 x=sym(pi);
             case {'t','w'}
-                if ~strcmp(token,kind),error('FT:Parse','Unexpected variable. Use t in the signal and w in the spectrum.');end
+                if (signal && ~strcmp(token,'t')) || (~signal && ~strcmp(token,kind)),error('FT:Parse','Unexpected variable. Use t in the signal and w in the spectrum.');end
                 x=sym(token,'real');
             case {'i','j'}
                 if ~strcmp(kind,'w'),error('FT:Parse','Use j only in frequency expressions.');end
@@ -717,6 +793,26 @@ else
     else
         curves={real(z),imag(z),abs(z)};y=curves{j};
         ylabel(ax,[labels{j} '  (unit \cdot s)']);ftPlotRange(ax,y);
+    end
+    if data.k==5 && contains(char(items(1)),'sign(')
+        % A signum jump is not a spike. Keep the two traces separate and
+        % show the magnitude at the jump as an isolated midpoint value.
+        sw=sym('w','real');
+        nodes=findSymType(items(1),'sign');
+        for h=1:numel(nodes)
+            a=children(nodes(h));if iscell(a),a=a{1};end
+            slope=diff(a,sw);
+            if has(slope,sw) || zeroFT(slope),continue;end
+            cut=-subs(a,sw,0)/slope;loc=double(cut);
+            if ~isreal(loc) || ~isfinite(loc) || abs(loc)>W,continue;end
+            [~,ix]=min(abs(x-loc));y(ix)=NaN;
+            if j==3
+                val=double(subs(items(1),sw,cut));
+                if isfinite(val)
+                    plot(ax,loc,abs(val),'o','Color',lineColor,'MarkerFaceColor',lineColor,'MarkerSize',5);
+                end
+            end
+        end
     end
     xlim(ax,1.05*[-W W]);plot(ax,x,y,'Color',lineColor,'LineWidth',2);
     if j==3 && exist('roots','var') && nZeros<=22
@@ -1040,6 +1136,12 @@ end
 arg=w;label='G';guess=v{4};generic=false;
 switch k
     case 5
+        % Accept course notation in both boxes and in the proposed answer.
+        for q=[1 2 4]
+            v{q}=regexprep(v{q},'\<sgn(?=\s*\()','sign');
+            v{q}=regexprep(v{q},'(\d)([ij])\>','$1*$2');
+        end
+        guess=v{4};
         r=applyRulesFT(v,t,w);generic=r.generic;target=r.F;
     case 6
         r=inverseFT(v,t,w,W);target=r.g;arg=t;label='g(t)';guess=v{3};
@@ -1079,6 +1181,12 @@ else
     end
     data=r;r.plot=@(ax,n,scale)plotRulesFT(ax,n,scale,k,data);
 end
+if k==5
+    % Keep signum in the notation used on the lecture sheet.
+    for key={'answer','preview','working','checks'}
+        r.(key{1})=strrep(r.(key{1}),'\mathrm{sign}','\mathrm{sgn}');
+    end
+end
 r.checks=[r.checks {'#Fourier convention',...
     'F(\omega)=\int_{-\infty}^{\infty}f(t)e^{-j\omega t}\,dt',...
     'f(t)=\frac{1}{2\pi}\int_{-\infty}^{\infty}F(\omega)e^{j\omega t}\,d\omega',...
@@ -1091,10 +1199,31 @@ function r=applyRulesFT(v,t,w)
 spec=regexprep(v{1},'^\s*(f\s*\(\s*t\s*\)|F\s*\(\s*w\s*\))\s*=\s*','');
 spec=strrep(spec,char(8722),'-');
 fromTime=~contains(spec,'|') && ~isempty(regexp(spec,'\<t\>','once'));
-if fromTime,spec=identifyBaseFT(spec,t,w);end
+fromSign=fromTime && ~isempty(regexp(spec,'\<sign\s*\([^)]*\<t\>','once'));
+if fromTime && ~fromSign,spec=identifyBaseFT(spec,t,w);end
 named=contains(spec,'|');r.generic=strcmpi(spec,'F') || strcmpi(spec,'F(w)');
 r.preview={'#What MATLAB read'};work={'#Starting pair'};f=[];
-if named
+if fromSign
+    % Use the same distribution pair and shift convention as Generalized transforms.
+    try
+        terms=generalTermsFT(spec,t);
+    catch problem
+        error('FT:Base','Box 1, original f(t). %s',problem.message);
+    end
+    if numel(terms)~=1 || ~strcmp(terms{1}.name,'sign')
+        error('FT:Base','Box 1 expects one signum signal, for example 3*sgn(t-2).');
+    end
+    item=terms{1};f=item.x;
+    pair=generalPairFT(item,t,w);F=pair.reg;
+    r.preview=[r.preview {['f(t)=' genTexFT(f)],...
+        '!Two-sided signum pair. Interpret the simple pole as a principal value (PV).'}];
+    work=[work {['f(t)=' genTexFT(f)],...
+        '\mathrm{sgn}(t)\longleftrightarrow 2\,\mathrm{PV}\left(\frac{1}{j\omega}\right)'}];
+    if ~zeroFT(pair.d)
+        work=[work {'!Shift the jump in time. The spectrum acquires a phase factor.',...
+            ['d=' tx(pair.d) ',\quad e^{-j\omega d}=' tx(exp(-1i*w*pair.d))]}];
+    end
+elseif named
     if ~isempty(regexp(spec,'[;\r\n]','once')),error('FT:Base','Enter a single base pair. For a sum start with the whole spectrum in w.');end
     if nnz(spec=='|')==1
         parts=strsplit(spec,'|','CollapseDelimiters',false);
@@ -1134,6 +1263,11 @@ work{end+1}=r.preview{end};
 if ~isempty(question)
     r.preview{end+1}=question;
     work{end+1}=question;
+    if fromSign && numel(ops)==2 && isequal(ops{1},'dual') && isa(ops{2},'sym')
+        resolved=['g(t)=' genTexFT(ops{2}*subs(F,w,t))];
+        r.preview{end+1}=resolved;
+        work{end+1}=resolved;
+    end
 end
 if isempty(ops) || numel(ops)>12
     error('FT:Rules','Enter 1 to 12 properties, one per line or separated by semicolons.');
@@ -1141,21 +1275,31 @@ end
 checks={'#Property checks','!Order matters. Each rule acts on the entire preceding result.'};
 titles=cell(1,numel(ops));r.sequence=cell(size(ops));
 for n=1:numel(ops)
-    pieces=regexp(lower(strtrim(ops{n})),'^([a-z]+)\s*(.*)$','tokens','once');
     tag=sprintf('Property %d',n);
-    if isempty(pieces),error('FT:Rule','%s needs a name, for example delay 2.',tag);end
-    op=pieces{1};val=pieces{2};
-    if ismember(op,{'first','frequency'}),op='freq';end
-    if ismember(op,{'second','time'}),op='delay';end
-    if strcmp(op,'duality'),op='dual';end
-    if ~ismember(op,{'dual','delay','copies','freq','cos','sin','scale','gain','diff'})
-        error('FT:Rule','%s. Use delay, copies, freq, cos, sin, diff, gain, scale or dual.',tag);
-    end
-    if ~strcmp(op,'dual')
-        % Keep the case of A and T in scalar expressions.
-        raw=strtrim(ops{n});raw=regexprep(raw,'^[a-zA-Z]+\s*','');
-        b=readFT(raw,'number',[tag ' parameter']);
-        arg=tx(b);
+    if isa(ops{n},'sym')
+        % A parsed gain is already an exact scalar. Do not reparse MATLAB display text.
+        op='gain';b=ops{n};arg=tx(b);
+    else
+        pieces=regexp(lower(strtrim(ops{n})),'^([a-z]+)\s*(.*)$','tokens','once');
+        if isempty(pieces),error('FT:Rule','%s needs a name, for example delay 2.',tag);end
+        op=pieces{1};val=pieces{2};
+        if ismember(op,{'first','frequency'}),op='freq';end
+        if ismember(op,{'second','time'}),op='delay';end
+        if strcmp(op,'duality'),op='dual';end
+        if ~ismember(op,{'dual','delay','copies','freq','cos','sin','scale','gain','diff'})
+            error('FT:Rule','%s. Use delay, copies, freq, cos, sin, diff, gain, scale or dual.',tag);
+        end
+        if ~strcmp(op,'dual')
+            % Keep the case of A and T in scalar expressions.
+            raw=strtrim(ops{n});raw=regexprep(raw,'^[a-zA-Z]+\s*','');
+            if strcmp(op,'gain')
+                b=mathTimeFT(raw,t,w,[tag ' gain']);
+                if has(b,t),error('FT:Gain','%s needs a constant multiplier.',tag);end
+            else
+                b=readFT(raw,'number',[tag ' parameter']);
+            end
+            arg=tx(b);
+        end
     end
     X=F;lines={};sub='';rule='';u='';note='';
     switch op
@@ -1235,6 +1379,10 @@ for n=1:numel(ops)
             end
         case 'gain'
             name='Linearity (gain)';u=['c=' arg];rule='c\,x(t)\longleftrightarrow c\,X(\omega)';F=b*X;
+            if ~zeroFT(imag(b))
+                note='!The multiplier is independent of time. Linearity keeps the same complex factor.';
+                sub=['Y(\omega)=\left(' arg '\right)\left(' genTexFT(X) '\right)'];
+            end
         case 'scale'
             if ~isAlways(b~=0,'Unknown','false'),error('FT:Scale','Time scale must be nonzero. Use gain for amplitude.');end
             name='Time scaling';u=['c=' arg];rule='x(ct)\longleftrightarrow\frac{1}{|c|}X\left(\frac{\omega}{c}\right)';
@@ -1760,7 +1908,7 @@ end
 function ops=factorRulesFT(x,t)
 % Verify x = c exp(j b t) times sinusoidal factors before choosing any rule.
 ops={};expected=sym(1);rest=x;
-bad='Box 2 supports a real gain, exp(j*b*t), cos(b*t) and sin(b*t) multiplying f(t). Use f(t-d) for a delay.';
+bad='Box 2 supports a constant real or complex gain, exp(j*b*t), cos(b*t) and sin(b*t) multiplying f(t). Use f(t-d) for a delay.';
 for kind={'cos','sin'}
     trig=findSymType(rest,kind{1});
     for k=1:numel(trig)
@@ -1774,8 +1922,7 @@ for kind={'cos','sin'}
     end
 end
 c=subs(rest,t,0);
-if ~zeroFT(imag(c)),error('FT:Target','%s',bad);end
-if ~zeroFT(c-1),ops{end+1}=['gain ' char(c)];end
+if ~zeroFT(c-1),ops{end+1}=c;end
 if ~zeroFT(c)
     b=simplify(subs(diff(rest,t),t,0)/(1i*c));
     if ~zeroFT(imag(b)),error('FT:Target','%s',bad);end
@@ -1783,4 +1930,1139 @@ if ~zeroFT(c)
     expected=expected*exp(1i*b*t);
 end
 if ~zeroFT(x-c*expected),error('FT:Target','%s',bad);end
+end
+
+function r=generalReportFT(v,t,w)
+% Keep impulses as (location, complex area) pairs throughout. A sampled
+% spectrum cannot establish equality or even detect a missing delta.
+if isempty(v{2}),v{2}='10';end
+W=readFT(v{2},'number','Plot limit');
+if ~isempty(symvar(W)) || ~isAlways(W>0,'Unknown','false') || ~isfinite(double(W))
+    error('FT:Width','Plot limit must be a positive finite number in rad/s.');
+end
+items=generalTermsFT(v{1},t);
+n=numel(items);empty=sym(zeros(0,2));
+g=struct('f',sym(0),'time',empty,'reg',sym(0),'lines',empty,...
+    'jumps',sym([]),'poles',sym([]),'W',double(W),'t',t,'w',w);
+work={};rules=cell(1,n);tail=sym([0 0]);pureSteps=true;
+if n>1
+    work={'#Linearity','\mathcal{F}\{\sum_k f_k(t)\}=\sum_k F_k(\omega)',...
+        '!Transform each term. At a shared frequency add the complex weights.'};
+end
+for k=1:n
+    u=items{k};
+    [part,rule,L]=generalPairFT(u,t,w);
+    rules{k}=rule;
+    if strcmp(u.name,'dirac')
+        g.time=[g.time;part.time];
+    else
+        g.f=g.f+u.x;
+    end
+    if ismember(u.name,{'heaviside','sign'})
+        g.jumps(end+1)=part.d;
+        tail=tail+part.tails;
+    elseif strcmp(u.name,'constant')
+        tail=tail+u.c;
+    else
+        pureSteps=false;
+    end
+    if strcmp(u.name,'pole'),g.poles(end+1)=part.d;end
+    g.reg=g.reg+part.reg;
+    g.lines=[g.lines;part.lines];
+    sub=['_{' num2str(k) '}'];
+    out=part.reg+impulseSumFT(part.lines,w);
+    work=[work {['#' rule],['f' sub '(t)=' genTexFT(u.x)]} L ...
+        {['F' sub '(\omega)=' genTexFT(out)]}]; %#ok<AGROW>
+end
+g.time=mergeLinesFT(g.time);g.lines=mergeLinesFT(g.lines);
+if isequal(g.f,sym(0)),g.jumps=sym([]);g.poles=sym([]);end
+signal=g.f+impulseSumFT(g.time,t);
+F=g.reg+impulseSumFT(g.lines,w);
+[R,I]=cartFT(g.reg);
+R=R+impulseSumFT([g.lines(:,1) real(g.lines(:,2))],w);
+I=I+impulseSumFT([g.lines(:,1) imag(g.lines(:,2))],w);
+r.answer={['F(\omega)=' genTexFT(F)]};
+r.preview={'#What MATLAB read',['f(t)=' genTexFT(signal)],...
+    ['-\infty<t<\infty,\qquad |\omega|\leq ' tx(W) '\ \mathrm{rad/s}\ \mathrm{(plot)}'],...
+    '!Time in s. Two-sided transform. Impulse coefficients are areas.'};
+for k=1:size(g.time,1)
+    r.preview{end+1}=['t_{' num2str(k) '}=' tx(g.time(k,1)) '\ \mathrm{s},\quad \mathrm{area}=' tx(g.time(k,2))];
+end
+if ~isempty(g.jumps)
+    r.preview{end+1}='!Step and sign jumps use the midpoint. Point values do not change the transform.';
+end
+if ~isempty(g.poles)
+    r.preview{end+1}='!Simple time poles use principal values. Double poles use the finite part defined by differentiation.';
+end
+if ~isempty(g.jumps) && any(ismember(rules,{'Signum limit','Step from signum'}))
+    r.preview{end+1}='!A frequency term 1/(j w) denotes its principal value at zero.';
+end
+if ~isempty(setdiff(symvar([signal F]),[t w]))
+    r.preview{end+1}='!a, T, alpha positive. A, C, b, d, w0 real. Graphs set w0 to 2 and other parameters to 1.';
+end
+r.status='Calculated';verdict={};
+if ~isempty(v{3})
+    [r.status,verdict,guess]=generalCompareFT(v{3},g,w);
+    r.preview=[r.preview {'#Your F(w) (optional)',['F_{\mathrm{user}}=' genTexFT(guess)]}];
+end
+if n>1
+    work=[work {'#Combine like terms',['F(\omega)=\sum_{k=1}^{' num2str(n) '}F_k(\omega)'],...
+          ['F(\omega)=' genTexFT(F)]}];
+end
+r.working=[work {'#Cartesian parts','F=R+jI,\quad R=\mathrm{Re}\,F,\quad I=\mathrm{Im}\,F',...
+    '!Split the continuous expression and each impulse weight. The imaginary coefficient excludes j.',...
+    ['R=' genTexFT(R)],['I=' genTexFT(I)]}];
+checks={'#Spectrum and symmetry',['\mathrm{Re}\,F=' genTexFT(R)],['\mathrm{Im}\,F=' genTexFT(I)]};
+isReal=zeroFT(imag(g.f)) && all(arrayfun(@(k)zeroFT(imag(g.time(k,2))),1:size(g.time,1)));
+if isReal
+    checks{end+1}='!Real input. The real part is even and the imaginary part is odd.';
+    if isequal(F,sym(0))
+        checks{end+1}='!Zero spectrum. Both parities hold.';
+    elseif isequal(I,sym(0))
+        checks{end+1}='!Even input. Real spectrum only.';
+    elseif isequal(R,sym(0))
+        checks{end+1}='!Odd input. Imaginary spectrum only.';
+    else
+        checks{end+1}='!Both parts are present in general. Check for cancellations at special parameter values.';
+    end
+else
+    checks{end+1}='!The input may be complex. The parity shortcut for a real input does not apply.';
+end
+if ~isempty(g.lines)
+    checks{end+1}='#Spectral impulses';
+    for k=1:size(g.lines,1)
+        checks{end+1}=['\omega_{' num2str(k) '}=' tx(g.lines(k,1)) '\ \mathrm{rad/s},\quad \mathrm{area}=' tx(g.lines(k,2))]; %#ok<AGROW>
+    end
+    checks{end+1}='!Arrows give weights. The inverse contribution of a line is its weight times the phasor divided by 2 pi.';
+end
+if isequal(signal,sym(0))
+    why='!The terms cancel. The zero signal is absolutely integrable.';
+elseif pureSteps && all(arrayfun(@(k)zeroFT(tail(k)),1:2))
+    why='!The constant tails cancel on both sides. This finite step signal is absolutely integrable. Use limits at removable holes.';
+elseif ~isempty(g.time)
+    why='!A time impulse is a distribution. Its integral against the Fourier kernel samples the kernel at the impulse time.';
+elseif ~isempty(g.poles)
+    why='!A noncancelled pole needs a generalized interpretation. The ordinary absolute integral diverges there.';
+elseif ~isempty(g.lines) || pureSteps
+    why='!A nonzero lasting tone or constant tail has infinite absolute area. Use a generalized transform.';
+else
+    why='!Non-decaying terms need generalized pairs unless they cancel. Check absolute area after combining them.';
+end
+r.checks=[verdict checks {'#Dirichlet and convention',why,...
+    '!Sufficient test for ordinary inversion. Finite absolute area, finitely many extrema and finite jumps on each bounded interval.',...
+    'F(\omega)=\int_{-\infty}^{\infty} f(t)e^{-j\omega t}\,dt',...
+    'f(t)=\frac{1}{2\pi}\int_{-\infty}^{\infty}F(\omega)e^{j\omega t}\,d\omega',...
+    '!For generalized pairs interpret these formulas by limits or distribution rules. Do not square or sample a delta.'}];
+r.W=W;r.F=F;r.re=R;r.im=I;r.reg=g.reg;r.lines=g.lines;r.time=g.time;
+r.signal=signal;r.rules=rules;r.graphs={'Signal','Real spectrum','Imaginary spectrum'};
+r.plot=@(ax,page,scale)drawGeneralFT(ax,page,scale,g);
+end
+
+function s=genTexFT(x)
+s=tx(x);
+s=strrep(s,'\mathrm{dirac}','\delta');
+s=strrep(s,'\mathrm{sign}','\mathrm{sgn}');
+end
+
+function y=impulseSumFT(lines,x)
+y=sym(0);
+for k=1:size(lines,1)
+    if ~isequal(lines(k,2),sym(0)),y=y+lines(k,2)*dirac(x-lines(k,1));end
+end
+end
+
+function out=mergeLinesFT(lines)
+% Equal positions are merged algebraically, never by rounding.
+out=sym(zeros(0,2));
+for k=1:size(lines,1)
+    pos=simplify(lines(k,1));
+    j=find(arrayfun(@(h)isequal(out(h,1),pos),1:size(out,1)),1);
+    if isempty(j)
+        out(end+1,:)=[pos lines(k,2)]; %#ok<AGROW>
+    else
+        out(j,2)=out(j,2)+lines(k,2);
+    end
+end
+for k=size(out,1):-1:1
+    out(k,2)=simplify(out(k,2),'Steps',12);
+    if isequal(out(k,2),sym(0)),out(k,:)=[];end
+end
+if isempty(out),out=sym(zeros(0,2));end
+end
+
+function items=generalTermsFT(raw,t)
+% Split written sums outside parentheses. Retain the sign of each term.
+raw=strrep(strrep(strtrim(raw),char(8722),'-'),char(215),'*');
+raw=regexprep(raw,'^\s*f\s*\(\s*t\s*\)\s*=\s*','');
+raw=regexprep(raw,'([\d)])[ \t]*(?=(?:exp|sin|cos|sgn|sign|delta|dirac|H|heaviside)\s*\(|t\>)','$1*');
+rows=regexp(raw,'[;\r\n]+','split');
+items={};
+for i=1:numel(rows)
+    row=strtrim(rows{i});if isempty(row),continue;end
+    depth=cumsum((row=='(')-(row==')'));
+    if depth(end)~=0 || any(depth<0) || any(depth>24) || numel(row)>1600
+        error('FT:Signal','Signal line %d. Check parentheses or put each term on its own line.',i);
+    end
+    cut=1;
+    for j=reshape(find(depth==0 & ismember(row,'+-')),1,[])
+        k=find(~isspace(row(1:j-1)),1,'last');
+        if ~isempty(k) && ~ismember(row(k),'+-*/^'),cut(end+1)=j;end %#ok<AGROW>
+    end
+    cut(end+1)=length(row)+1; %#ok<AGROW>
+    for j=1:numel(cut)-1
+        label=sprintf('Signal line %d, term %d',i,j);
+        [x,atoms]=readFT(row(cut(j):cut(j+1)-1),'generalTime',label);
+        for k=1:numel(atoms)
+            a=atoms(k);
+            [c,x]=extractAtomFT(x,a.z,label);
+            if has(c,t)
+                error('FT:Product','%s. Use constant coefficients. For a decaying signal use Linearity or Transform by intervals.',label);
+            end
+            [s,b]=affineGeneralFT(a.arg,t,label);
+            if strcmp(a.name,'exp')
+                if ~zeroFT(real(s))
+                    error('FT:Growth','%s. Use exp(j*b*t) for a tone. For decaying tails use Transform by intervals.',label);
+                end
+            elseif ismember(a.name,{'dirac','sign','heaviside'}) && ...
+                    ~(isAlways(s>0,'Unknown','false') || isAlways(s<0,'Unknown','false'))
+                error('FT:Slope','%s. Use a known nonzero real slope in the impulse, sign or step.',label);
+            end
+            value=generalValueFT(a.name,a.arg);
+            items{end+1}=struct('name',a.name,'c',c,'s',s,'b',b,'x',c*value); %#ok<AGROW>
+        end
+        if has(x,t)
+            % A constant divided by a linear factor or its square.
+            [num,den]=numden(x);pow=1;
+            if has(diff(den,t),t),pow=2;end
+            leading=diff(den,t,pow)/factorial(pow);
+            bad='%s. Use a constant, tone, delta, H, sgn or a reciprocal pole of order 1 or 2. For ordinary pieces use Transform by intervals.';
+            if has(num,t) || has(leading,t) || ~isAlways(leading~=0,'Unknown','false')
+                error('FT:Shape',bad,label);
+            end
+            d=-subs(diff(den,t,pow-1),t,0)/(factorial(pow)*leading);
+            if ~zeroFT(imag(d)) || ~zeroFT(den-leading*(t-d)^pow)
+                error('FT:Shape',bad,label);
+            end
+            items{end+1}=struct('name','pole','c',simplify(num/leading),'s',pow,'b',d,'x',x); %#ok<AGROW>
+        elseif isempty(atoms) || ~isequal(x,sym(0))
+            items{end+1}=struct('name','constant','c',x,'s',0,'b',0,'x',x); %#ok<AGROW>
+        end
+        if numel(items)>16,error('FT:Size','Signal f(t) accepts up to 16 terms.');end
+    end
+end
+if isempty(items),error('FT:Signal','Enter a signal f(t) or choose a preset.');end
+end
+
+function x=generalValueFT(name,arg)
+switch name
+    case 'dirac',x=dirac(arg);
+    case 'sign',x=sign(arg);
+    case 'heaviside',x=heaviside(arg);
+    case 'exp',x=exp(arg);
+    case 'sin',x=sin(arg);
+    case 'cos',x=cos(arg);
+    otherwise,error('FT:Function','Unsupported signal function.');
+end
+end
+
+function [c,rest]=extractAtomFT(x,z,label)
+rest=subs(x,z,0);c=diff(x,z);
+vars=symvar(c);
+for j=1:numel(vars)
+    if startsWith(char(vars(j)),'ftAtom')
+        error('FT:Product','%s. Add terms with constant coefficients. Products or powers of distributions are unsupported.',label);
+    end
+end
+if ~zeroFT(x-rest-c*z)
+    error('FT:Product','%s. Use sums of scaled functions only.',label);
+end
+end
+
+function [s,b]=affineGeneralFT(expr,x,label)
+s=diff(expr,x);b=subs(expr,x,0);
+if has(s,x) || ~zeroFT(expr-s*x-b)
+    error('FT:Affine','%s. Use a linear argument such as 3*%s-2.',label,char(x));
+end
+end
+
+function [status,checks,guess]=generalCompareFT(raw,g,w)
+raw=regexprep(raw,'^\s*F\s*\(\s*w\s*\)\s*=\s*','');
+[reg,atoms]=readFT(raw,'generalW','Your F(w)');
+lines=sym(zeros(0,2));
+for k=1:numel(atoms)
+    a=atoms(k);[s,b]=affineGeneralFT(a.arg,w,'Your F(w)');
+    if ~isAlways(s~=0,'Unknown','false')
+        error('FT:Guess','Your F(w). A delta must have a nonzero frequency slope.');
+    end
+    [h,reg]=extractAtomFT(reg,a.z,'Your F(w)');
+    d=-b/s;
+    if has(h,w)
+        if ~isempty(findSymType(h,'sign')) || ~isempty(findSymType(h,'heaviside'))
+            error('FT:Guess','Your F(w). Give the actual constant area multiplying each impulse.');
+        end
+        [~,den]=numden(h);
+        if ~isAlways(subs(den,w,d)~=0,'Unknown','false')
+            error('FT:Guess','Your F(w). The multiplier must be finite at the impulse. Enter its area separately.');
+        end
+        h=subs(h,w,d);
+    end
+    lines(end+1,:)=[d h/abs(s)]; %#ok<AGROW>
+end
+lines=mergeLinesFT(lines);guess=reg+impulseSumFT(lines,w);
+residual=mergeLinesFT([g.lines;lines(:,1) -lines(:,2)]);
+% Verify both open half-axes separately. This treats |w| and w*sign(w)
+% identically, without mistaking a single point for a missing impulse.
+diffReg=reg-g.reg;
+ok=zeroFT(diffReg);
+if ~ok
+    y=sym('ftPositive','positive');
+    ok=zeroFT(subs(diffReg,w,y)) && zeroFT(subs(diffReg,w,-y));
+end
+status='Inconclusive';
+msg='!Unable to prove agreement. Compare each impulse area and each ordinary term separately.';
+if isempty(residual) && ok
+    status='Correct';msg='!All impulse locations and weights agree. The remaining expressions agree away from removable holes and poles.';
+else
+    % Only a certified discrepancy is a negative verdict. Do not compare
+    % values of a delta, at a discontinuity or on a singularity.
+    for k=1:size(residual,1)
+        if isempty(symvar(residual(:,1))) && isAlways(residual(k,2)~=0,'Unknown','false')
+            status='Incorrect';msg='!An impulse is missing, misplaced or has the wrong complex weight.';break
+        end
+    end
+    if ~ok && ~strcmp(status,'Incorrect')
+        for q=[sym(1)/2 -sym(2)/3 sym(5)/3 -sym(7)/4]
+            try
+                z=subs(diffReg,w,q);
+                if isempty(symvar(z)) && isfinite(double(z)) && isAlways(z~=0,'Unknown','false') && ...
+                        zeroFT(limit(diffReg,w,q,'left')-z) && zeroFT(limit(diffReg,w,q,'right')-z)
+                    status='Incorrect';msg='!The non-impulse parts differ at an ordinary frequency.';break
+                end
+            catch
+                % No conclusion from a singular or undecidable probe.
+            end
+        end
+    end
+end
+checks={['#Your spectrum  /  ' status],msg};
+end
+
+function [p,rule,L]=generalPairFT(u,t,w)
+% A row is [frequency in rad/s, complex area], not a sampled height.
+P=sym(pi);J=sym(1i);c=u.c;s=u.s;b=u.b;
+p.reg=sym(0);p.lines=sym(zeros(0,2));
+switch u.name
+    case 'constant'
+        rule='Duality';
+        p.lines=[0 2*P*c];
+        L={'!Exchange the impulse and its flat spectrum. Reflection leaves the centred impulse unchanged.',...
+           '\delta(t)\longleftrightarrow 1,\qquad F(t)\longleftrightarrow 2\pi f(-\omega)',...
+           ['c=' tx(c) ',\qquad c\longleftrightarrow 2\pi c\,\delta(\omega)']};
+    case 'dirac'
+        rule='2nd shift and sifting';d=simplify(-b/s);h=simplify(c/abs(s));
+        p.time=[d h];p.reg=h*exp(-J*w*d);
+        L={'!Divide by the absolute slope. The impulse selects the kernel at its own time.',...
+           '\delta(st+b)=\frac{\delta(t-d)}{|s|},\quad d=-b/s',...
+           ['d=' tx(d) ',\qquad c/|s|=' tx(h)],...
+           '\int_{-\infty}^{\infty}\delta(t-d)e^{-j\omega t}\,dt=e^{-j\omega d}'};
+    case 'exp'
+        rule='Duality and 1st shift';freq=simplify(s/J);h=c*exp(b);
+        p.lines=[freq 2*P*h];
+        L={'!The constant gives a line at zero. Multiplying by a phasor shifts its position.',...
+           '1\longleftrightarrow 2\pi\delta(\omega)',...
+           'K e^{j\beta t}\longleftrightarrow 2\pi K\,\delta(\omega-\beta)',...
+           ['K=' tx(h) ',\qquad \beta=' tx(freq)]};
+    case {'cos','sin'}
+        rule='Phasors and linearity';
+        if strcmp(u.name,'cos')
+            eq='\cos x=\frac{e^{jx}+e^{-jx}}{2}';k=c/2;h=c/2;
+        else
+            eq='\sin x=\frac{e^{jx}-e^{-jx}}{2j}';k=c/(2*J);h=-k;
+        end
+        a=k*exp(J*b);z=h*exp(-J*b);
+        p.lines=mergeLinesFT([s 2*P*a;-s 2*P*z]);
+        L={'!Split into counter-rotating phasors. Each shifts the zero-frequency impulse to its own frequency.',...
+           eq,['x=' tx(s*t+b)],...
+           'e^{j\beta t}\longleftrightarrow 2\pi\delta(\omega-\beta)',...
+           ['\beta=' tx(s) ',\quad K_{+}=' tx(a) ',\quad K_{-}=' tx(z)],...
+           '2\pi K_{+}\delta(\omega-\beta)+2\pi K_{-}\delta(\omega+\beta)'};
+    case {'sign','heaviside'}
+        dir=sign(s);p.d=simplify(-b/s);K=c*dir;
+        if strcmp(u.name,'sign')
+            rule='Signum limit';p.tails=[-K K];p.reg=2*K*exp(-J*w*p.d)/(J*w);
+            L={'!Damp both tails so each integral converges, then let the positive damping tend to zero.',...
+                'f_\alpha(t)=\mathrm{sgn}(t)e^{-\alpha|t|},\quad\alpha>0',...
+                'F_\alpha=-\int_{-\infty}^0 e^{(\alpha-j\omega)t}\,dt+\int_0^\infty e^{-(\alpha+j\omega)t}\,dt',...
+                'F_\alpha=-\frac{1}{\alpha-j\omega}+\frac{1}{\alpha+j\omega}',...
+                'F_\alpha=\frac{-2j\omega}{\alpha^2+\omega^2}',...
+                '\lim_{\alpha\to0^+} F_\alpha=2\,\mathrm{PV}\left(\frac{1}{j\omega}\right)'};
+        else
+            rule='Step from signum';p.tails=[(c-K)/2 (c+K)/2];
+            p.reg=K*exp(-J*w*p.d)/(J*w);p.lines=[0 P*c];
+            L={'!Separate the constant from the odd part. Only the constant gives a line at zero.',...
+                'H(t)=\frac{1+\mathrm{sgn}(t)}{2}',...
+                '1\longleftrightarrow 2\pi\delta(\omega),\quad\mathrm{sgn}(t)\longleftrightarrow 2\,\mathrm{PV}\left(\frac{1}{j\omega}\right)',...
+                'H(t)\longleftrightarrow\pi\delta(\omega)+\mathrm{PV}\left(\frac{1}{j\omega}\right)',...
+                '!Reflection reverses the odd term. A time shift leaves the line at zero unchanged.'};
+        end
+        L=[L {['d=' tx(p.d) ',\quad c=' tx(c) ',\quad c\,\mathrm{sgn}(s)=' tx(K)]}];
+    case 'pole'
+        p.d=b;rule='Duality';
+        L={'!Use the spectrum of signum as a time function. Duality reverses the argument and contributes the inverse normalization.',...
+            '\mathrm{sgn}(t)\longleftrightarrow 2\,\mathrm{PV}\left(\frac{1}{j\omega}\right)',...
+            '\mathrm{PV}\left(\frac{2}{jt}\right)\longleftrightarrow 2\pi\,\mathrm{sgn}(-\omega)',...
+            '\mathrm{PV}\left(\frac{1}{t}\right)\longleftrightarrow -j\pi\,\mathrm{sgn}(\omega)'};
+        base=-J*P*sign(w);
+        if s==2
+            rule='Duality and derivative';
+            L=[L {'!Differentiate in the distribution sense. The double pole denotes a finite part.',...
+               '\frac{d}{dt}\mathrm{PV}\left(\frac{1}{t}\right)=-\mathrm{Fp}\left(\frac{1}{t^2}\right)',...
+               '\mathcal{F}\{f''(t)\}=j\omega F(\omega)',...
+               '\mathcal{F}\{\mathrm{Fp}(1/t^2)\}=-j\omega(-j\pi\,\mathrm{sgn}(\omega))'}];
+            base=-P*abs(w);
+        end
+        p.reg=c*base*exp(-J*w*b);
+        L=[L {['c=' tx(c) ',\quad d=' tx(b)]}];
+end
+if isfield(p,'d') && ~zeroFT(p.d)
+    L=[L {'#2nd shift','q(t-d)\longleftrightarrow e^{-j\omega d}Q(\omega)',...
+        ['e^{-j\omega d}=' tx(exp(-J*w*p.d))]}];
+end
+end
+
+function drawGeneralFT(ax,n,scale,g)
+% Plot the ordinary traces and the impulse weights separately. Never sample delta.
+ink=[.08 .15 .24];col=[.005 .39 .36;.79 .29 .055];
+cla(ax);hold(ax,'on');grid(ax,'on');
+set(ax,'Color','white','XColor',ink,'YColor',ink,'GridColor',ink,...
+    'FontUnits','pixels','FontSize',13*scale,'Box','on');
+notes={};
+if n==1
+    expr=g.f;spikes=g.time;cuts=[g.poles(:);g.jumps(:)];singular=~isempty(g.poles);
+    desc='Time signal';xlabel(ax,'t (s)');ylabel(ax,'f(t)');
+else
+    expr=g.reg;spikes=g.lines;cuts=0;singular=false;
+    desc='Real spectrum';label='Re';
+    if n==3,desc='Imaginary spectrum';label='Im';end
+    xlabel(ax,'\omega (rad/s)');ylabel(ax,[label ' F(\omega)']);
+end
+% Substitute parameters consistently, before merging coincident lines.
+items=[expr spikes(:).' cuts(:).'];
+v=symvar(items);v=v(~ismember(arrayfun(@char,v,'UniformOutput',false),{'t','w'}));
+if ~isempty(v)
+    names=arrayfun(@char,v,'UniformOutput',false);vals=ones(size(v));
+    vals(strcmp(names,'w0'))=2;items=subs(items,v,vals);
+    keys=arrayfun(@(k)sprintf('%s=%d',names{k},vals(k)),1:numel(v),'UniformOutput',false);
+    note=['Plot with ' strjoin(keys,', ')];
+    if numel(keys)>3
+        note='Plot parameters = 1';
+        if any(vals==2),note=[note ', except w0 = 2'];end
+    end
+    notes{end+1}=note;
+end
+S=reshape(double(items(2:1+numel(spikes))),[],2);
+cuts=double(items(2+numel(spikes):end));
+if n==1
+    R=max([4 1.15*abs(cuts) 1.05*abs(S(:,1).')]);
+else
+    R=double(g.W);
+end
+% Explicit gaps at jumps and poles prevent false vertical connecting lines.
+cuts=unique(cuts(abs(cuts)<=R));
+x=unique([linspace(-R,R,4001) cuts]);z=ftPlotValues(items(1),x);
+if n>1,singular=any(~isfinite(z));end
+z(ismember(x,cuts) | ~isfinite(z))=complex(NaN,NaN);
+[loc,~,idx]=unique(S(:,1));weight=zeros(size(loc));
+for k=1:size(S,1),weight(idx(k))=weight(idx(k))+S(k,2);end
+Y=[real(z);imag(z)];B=[real(weight).';imag(weight).'];
+components=n-1;
+if n==1
+    components=1;
+    if any(imag(z(isfinite(z)))~=0) || any(imag(weight)~=0)
+        components=[1 2];desc='Time signal (solid Re, dashed Im)';
+    end
+end
+keep=any(B(components,:)~=0,1);
+if any(keep & abs(loc.')>R),notes{end+1}='Some lines outside range';end
+keep=keep & abs(loc.')<=R;loc=loc(keep);B=B(:,keep);
+% Bound the view near poles rather than flattening the traces at a threshold.
+ys=Y(components,:);ys=ys(isfinite(ys));
+if singular && ~isempty(ys)
+    mag=sort(abs(ys));limit=1.5*mag(max(1,round(.975*numel(mag))));
+    if limit>0 && mag(end)>limit
+        ys=ys(abs(ys)<=limit);notes{end+1}='View limited near poles';
+    end
+end
+bs=B(components,:);span=[0 ys(:).' bs(:).'];lo=min(span);hi=max(span);
+pad=.15*(hi-lo);if pad==0,pad=1;end
+ylim(ax,[lo-pad hi+pad]);xlim(ax,1.12*[-R R]);
+styles={'-','--'};
+for j=components
+    plot(ax,x,Y(j,:),styles{j},'Color',col(j,:),'LineWidth',1.8);
+end
+if ~isempty(loc)
+    notes{end+1}='Arrows show impulse weights';
+    labelWeights=isscalar(components) && all(ys==0) && all(diff(loc)>.32*R);
+    for j=components
+        for k=find(B(j,:)~=0)
+            u=loc(k);v=B(j,k);marker='^';if v<0,marker='v';end
+            plot(ax,[u u],[0 v],styles{j},'Color',col(j,:),'LineWidth',2);
+            plot(ax,u,v,marker,'MarkerFaceColor',col(j,:),'Color',col(j,:),'MarkerSize',7);
+            if labelWeights
+                text(ax,u,v+sign(v)*.52*pad,sprintf('%.3g',v),'Color',ink,...
+                    'HorizontalAlignment','center','FontUnits','pixels','FontSize',12*scale);
+            end
+        end
+    end
+end
+title(ax,[{desc} notes],'Color',ink,'Interpreter','none','FontSize',14*scale);
+hold(ax,'off');
+end
+
+function r=classReportFT(v,t,w)
+if isempty(v{2}),v{2}='6';end
+W=readFT(v{2},'number','Plot limit in s');
+if ~isempty(symvar(W)) || ~isAlways(W>0,'Unknown','false') || ~isfinite(double(W)) || double(W)<=0
+    error('FT:Width','Plot limit must be a positive finite number in seconds.');
+end
+[defs,imp,ordered]=classInputFT(v{1},t,w);
+[~,rows,points]=classPartitionFT(defs,t);
+states=zeros(0,4);work={'#Reflect the signal about zero',...
+    '!Compare opposite times. Equal values mean even. Opposite values mean odd.',...
+    'f_e(t)=\frac{f(t)+f(-t)}{2}', 'f_o(t)=\frac{f(t)-f(-t)}{2}',...
+    '!Zero odd part means even. Zero even part means odd. Test the real and imaginary parts separately.'};
+for k=numel(rows)/2+1:numel(rows)
+    row=rows(k);p=row.f;m=subs(rows(end+1-k).f,t,-t);
+    [state,parts]=classComponentsFT(p,m,row.lo,row.hi,t);
+    states(end+1,:)=state; %#ok<AGROW>
+    if ~any(state),continue;end
+    work=[work {'#Compare opposite intervals',classIntervalFT(row),...
+        ['f(t)=' genTexFT(p)],['f(-t)=' genTexFT(m)],...
+        ['f_e(t)=' genTexFT(parts(1)+1i*parts(3))],...
+        ['f_o(t)=' genTexFT(parts(2)+1i*parts(4))]}]; %#ok<AGROW>
+end
+for k=1:size(imp,1)
+    d=imp(k,1);a1=imp(k,2);a2=sym(0);
+    for n=1:size(imp,1)
+        if zeroFT(d+imp(n,1)),a2=imp(n,2);break;end
+    end
+    states(end+1,:)=classComponentsFT(a1,a2,sym(0),sym(1),t); %#ok<AGROW>
+    work=[work {'#Compare impulse areas',['t_0=' tx(d) '\ \mathrm{s}'],...
+        ['A(t_0)=' tx(a1) ',\quad A(-t_0)=' tx(a2)]}]; %#ok<AGROW>
+end
+a=classFromFlagsFT(classMergeFT(states));
+[a.integrability,notes]=classExistFT(rows,imp,t);
+% Endpoint values (unlike impulse areas) are irrelevant to the integral.
+exact=states;hole=false;
+for k=(numel(points)+1)/2:numel(points)
+    p=points(k).f;m=points(end+1-k).f;
+    if contains(char(p),'NaN') || contains(char(m),'NaN'),hole=true;continue;end
+    exact(end+1,:)=classComponentsFT(p,m,sym(0),sym(1),t); %#ok<AGROW>
+end
+pt=classFromFlagsFT(classMergeFT(exact));
+a.pointKind=pt.kind;a.pointParity=pt.parity;
+if hole,a.pointParity='Undefined at a boundary';end
+preview={'#What MATLAB read'};
+if ordered,preview{end+1}='!Use the first matching condition, in this order.';end
+for k=1:numel(defs)
+    u=defs(k);
+    if u.other
+        preview{end+1}='!Otherwise'; %#ok<AGROW>
+    elseif ~isequal(u.lo,sym(-Inf)) || ~isequal(u.hi,sym(Inf))
+        preview{end+1}=classIntervalFT(u); %#ok<AGROW>
+    end
+    preview{end+1}=['f(t)=' genTexFT(u.f+impulseSumFT(imp,t))]; %#ok<AGROW>
+end
+if ~defs(end).other && (numel(defs)>1 || ~isequal(defs(1).lo,sym(-Inf)) || ~isequal(defs(1).hi,sym(Inf)))
+    preview{end+1}='!Zero wherever no condition applies.';
+end
+for k=1:size(imp,1)
+    preview{end+1}=['t_{' num2str(k) '}=' tx(imp(k,1)) '\ \mathrm{s},\quad A_{' num2str(k) '}=' tx(imp(k,2))]; %#ok<AGROW>
+end
+preview=[preview {'!Full time axis, t in seconds. Graph range only', ['|t|\leq ' tx(W) '\ \mathrm{s}']}];
+vars=symvar([[defs.f] [defs.lo] [defs.hi] imp(:).']);
+if any(~ismember(vars,t))
+    preview{end+1}='!Generic parameters. A, C, b, d and w0 real. a, T and alpha positive. Substitute special values to recheck.';
+end
+if contains(v{1},'sinc'),preview{end+1}='\mathrm{sinc}(x)=\frac{\sin x}{x},\quad\mathrm{sinc}(0)=1';end
+parity=lower(a.parity);
+if strcmp(a.parity,'Neither'),parity='neither even nor odd';end
+if strcmp(a.parity,'Both'),parity='both even and odd';end
+answer={['#Signal f(t)  /  ' a.kind ', ' parity]};
+if hole
+    answer{end+1}='!A boundary value is undefined. Check for poles before using an ordinary integral.';
+elseif ~strcmp(pt.parity,a.parity) || ~strcmp(pt.kind,a.kind)
+    exactParity=lower(pt.parity);
+    if strcmp(pt.parity,'Neither'),exactParity='neither even nor odd';end
+    answer{end+1}=['!Including endpoints, f is ' lower(pt.kind) ', ' exactParity ...
+        '. The heading ignores isolated values because they do not change the Fourier integral.'];
+end
+if strcmp(a.integrability,'Yes')
+    answer{end+1}='!Finite absolute area. The ordinary Fourier transform exists.';
+elseif strcmp(a.integrability,'Distribution')
+    answer{end+1}='!Impulses require a generalized transform. Other terms must also have a transform.';
+elseif strcmp(a.integrability,'No')
+    answer{end+1}='!Infinite absolute area. The symmetry below applies only if a suitable transform exists.';
+else
+    answer{end+1}='!Convergence undetermined. The predictions below assume a transform exists.';
+end
+type=a.spectrum;
+if strcmp(type,'Both'),type='Real and imaginary parts';end
+answer{end+1}=['#Fourier transform  /  ' type ', ' parity];
+names={'even','odd','odd','even'};
+for k=1:2
+    labels={'Real','Imaginary'};ix=[k 5-k];live=a.components(ix);
+    if any(live<0),word='symmetry undetermined';
+    elseif all(live==0),word='zero';
+    elseif all(live==1),word='neither even nor odd';
+    else,word=names{ix(find(live,1))};
+    end
+    answer{end+1}=['!' labels{k} ' part of F is ' word '.']; %#ok<AGROW>
+end
+if strcmp(a.kind,'Zero')
+    answer{end+1}='F(\omega)=0';
+elseif a.sine==0
+    answer{end+1}='!Cosine only. The sine term cancels.';
+elseif a.cosine==0
+    answer{end+1}='!Sine only. The cosine term cancels.';
+elseif a.sine==1 && a.cosine==1
+    answer{end+1}='!Keep both the cosine and sine terms.';
+end
+work=[work {'#Fourier consequences',...
+    '!Cosine is even and sine is odd. Over opposite times every odd integrand cancels.',...
+    'e^{-j\omega t}=\cos(\omega t)-j\sin(\omega t)'}];
+if a.cosine==0 && a.sine==0
+    work{end+1}='F(\omega)=0';
+elseif a.sine==0
+    work{end+1}='F(\omega)=2\int_0^\infty f(t)\cos(\omega t)\,dt';
+elseif a.cosine==0
+    work{end+1}='F(\omega)=-2j\int_0^\infty f(t)\sin(\omega t)\,dt';
+else
+    work=[work {'F(\omega)=C(\omega)-jS(\omega)',...
+        'C(\omega)=2\int_0^\infty f_e(t)\cos(\omega t)\,dt',...
+        'S(\omega)=2\int_0^\infty f_o(t)\sin(\omega t)\,dt'}];
+end
+if ~strcmp(a.integrability,'Yes')
+    work{end+1}='!Integral formulas assume convergence. For distributions use symmetry and generalized pairs. Count a delta at zero once.';
+end
+work=[work {'#Where the parts of F come from',...
+    '!Real even and imaginary odd parts of f contribute to the real part of F.',...
+    '!Imaginary even and real odd parts of f contribute to the imaginary part of F.',...
+    '!The sine term has a factor of -j, so multiplying an imaginary odd part by it gives a real contribution.'}];
+if strcmp(a.kind,'Real'),work{end+1}='F(-\omega)=\overline{F(\omega)}';end
+if strcmp(a.kind,'Purely imaginary'),work{end+1}='F(-\omega)=-\overline{F(\omega)}';end
+checks=[{['#Finite absolute area  /  ' a.integrability],...
+    '\int_{-\infty}^{\infty}|f(t)|\,dt<\infty'} notes ...
+    {'!For the usual Dirichlet test also check finitely many jumps and extrema on each bounded interval. At a jump, inversion gives the midpoint under these conditions.',...
+    '#Convention and graph check','!Time in s, angular frequency in rad/s.',...
+    'F(\omega)=\int_{-\infty}^{\infty}f(t)e^{-j\omega t}\,dt',...
+    'f(t)=\frac{1}{2\pi}\int_{-\infty}^{\infty}F(\omega)e^{j\omega t}\,d\omega',...
+    '!Compare f(-t) with f(t) for even symmetry and with -f(t) for odd symmetry on both graph pages. A finite plot alone cannot prove either.'}];
+g=struct('rows',[rows points],'W',double(W),'impulses',imp,'t',t);
+r.answer=answer;r.preview=preview;r.working=work;r.checks=checks;
+r.classification=a;r.status='Calculated';
+r.graphs={'Real part in time','Imaginary part in time'};
+r.plot=@(ax,n,scale)drawClassFT(ax,n,scale,g);
+end
+
+function s=classIntervalFT(u)
+if isequal(u.lo,u.hi),s=['t=' tx(u.lo)];return;end
+left='<';right='<';
+if u.lc,left='\leq ';end
+if u.rc,right='\leq ';end
+s=[tx(u.lo) left 't' right tx(u.hi)];
+end
+
+function [defs,imp,ordered]=classInputFT(raw,t,w)
+% Keep the same safe arithmetic reader as the other Fourier tasks.
+raw=strrep(strrep(strrep(strtrim(raw),char(8722),'-'),char(8804),'<='),char(8805),'>=');
+raw=strrep(strrep(strrep(raw,char(8734),'Inf'),char(215),'*'),char(960),'pi');
+raw=strrep(strrep(strrep(raw,char(945),'alpha'),char(948),'delta'),[char(969) '0'],'w0');
+raw=strrep(raw,[char(969) char(8320)],'w0');
+raw=regexprep(raw,'^\s*f\s*\(\s*t\s*\)\s*=\s*','');
+raw=regexprep(raw,'\|\s*t\s*\|','abs(t)');
+if isempty(raw) || length(raw)>3600,error('FT:Class','Signal f(t). Enter a formula or up to 16 pieces.');end
+ordered=~isempty(regexpi(raw,'^piecewise\s*\(','once'));
+if ordered
+    if raw(end)~=')',error('FT:Class','Close the piecewise(...) definition.');end
+    parts=strsplit(raw(find(raw=='(',1)+1:end-1),',','CollapseDelimiters',false);
+    if numel(parts)<2 || any(cellfun(@(s)isempty(strtrim(s)),parts))
+        error('FT:Class','Use piecewise(t<0, -1, 1) with a formula after each condition.');
+    end
+    lines=cell(1,ceil(numel(parts)/2));
+    for n=1:floor(numel(parts)/2)
+        lines{n}=[parts{2*n} ',' parts{2*n-1}];
+    end
+    if mod(numel(parts),2),lines{end}=[parts{end} ',otherwise'];end
+else
+    lines=regexp(raw,'[;\r\n]+','split');
+    lines=lines(~cellfun(@(s)isempty(strtrim(s)),lines));
+end
+if isempty(lines) || numel(lines)>16,error('FT:Class','Use 1 to 16 pieces.');end
+defs=struct('f',{},'lo',{},'hi',{},'lc',{},'rc',{},'other',{});
+imp=sym(zeros(0,2));
+for n=1:numel(lines)
+    line=strtrim(lines{n});label=sprintf('Signal row %d',n);
+    lo=sym(-Inf);hi=sym(Inf);lc=false;rc=false;other=false;
+    if contains(line,'|')
+        fields=strsplit(line,'|','CollapseDelimiters',false);
+        if numel(fields)~=3,error('FT:Class','%s. Use formula | lower | upper.',label);end
+        body=fields{1};lo=readFT(fields{2},'bound',[label ' lower']);
+        hi=readFT(fields{3},'bound',[label ' upper']);lc=~isequal(lo,sym(-Inf));
+        if classOrderFT(lo,hi)>=0,error('FT:Class','%s. Lower bound must be smaller than upper bound.',label);end
+    else
+        line=regexprep(line,',?\s+(?:if|for|when)\s+',',');
+        line=regexprep(line,',?\s+otherwise\s*$',',otherwise');
+        fields=regexp(line,'\s*[,:\x09]\s*','split');
+        body=fields{1};
+        if numel(fields)==2
+            cond=strtrim(fields{2});
+            if ~isempty(regexp(body,'[=<>]','once')),cond=body;body=fields{2};end
+            if ismember(lower(cond),{'else','otherwise'})
+                if n~=numel(lines),error('FT:Class','%s. Put otherwise last.',label);end
+                other=true;
+            else
+                [lo,hi,lc,rc]=classBoundsFT(cond,label);
+            end
+        elseif numel(fields)~=1 || numel(lines)>1
+            error('FT:Class','%s. Write one formula and condition per line, e.g. 2*t, -1 <= t < 3.',label);
+        end
+    end
+    body=strtrim(body);
+    if ~isempty(regexp(body,'\<w\>','once')),error('FT:Class','%s. Use t for time. The frequency variable w belongs in a spectrum.',label);end
+    body=regexprep(body,'\<sgn(?=\s*\()','sign');
+    body=regexprep(body,'\<e\s*\^\s*\(','exp(');
+    body=regexprep(body,'\<e\s*\^\s*(-?t)\>(?!\s*\^)','exp($1)');
+    body=regexprep(body,'(\d)([ij])\>','$1*$2');
+    body=regexprep(body,'([\d)])\s*(?=(?:abs|exp|sin|cos|sinc|sign|delta|dirac|H|heaviside)\s*\(|t\>)','$1*');
+    [x,atoms]=readFT(regexprep(body,'\<t\>','w'),'generalW',label);
+    if ~isempty(atoms) && (numel(lines)>1 || ~isequal(lo,sym(-Inf)) || ~isequal(hi,sym(Inf)))
+        error('FT:Class','%s. Put impulses in one whole expression with constant areas, without interval gates.',label);
+    end
+    for m=1:numel(atoms)
+        [a,b]=affineGeneralFT(atoms(m).arg,w,label);
+        [area,x]=extractAtomFT(x,atoms(m).z,label);
+        if ~isAlways(a~=0,'Unknown','false') || has(area,w)
+            error('FT:Class','%s. Give each delta a nonzero linear slope and a constant area.',label);
+        end
+        imp(end+1,:)=[-b/a area/abs(a)]; %#ok<AGROW>
+    end
+    x=subs(x,w,t);
+    if ~ordered && ~other
+        for m=1:numel(defs)
+            u=defs(m);
+            if classOrderFT(lo,u.hi)<0 && classOrderFT(hi,u.lo)>0 || ...
+                    (lc && u.rc && zeroFT(lo-u.hi)) || (rc && u.lc && zeroFT(hi-u.lo))
+                error('FT:Class','%s overlaps row %d. Specify each time once. Use < on one side of a shared boundary.',label,m);
+            end
+        end
+    end
+    defs(end+1)=struct('f',x,'lo',lo,'hi',hi,'lc',lc,'rc',rc,'other',other); %#ok<AGROW>
+end
+imp=mergeLinesFT(imp);
+end
+
+function [lo,hi,lc,rc]=classBoundsFT(cond,label)
+lo=sym(-Inf);hi=sym(Inf);lc=false;rc=false;
+bad='%s. Use t < 0, t >= 2, t = 0 or -1 <= t < 3.';
+c=regexp(strtrim(cond),'^abs\s*\(\s*t\s*\)\s*(<=|<)\s*(.+)$','tokens','once');
+if ~isempty(c),cond=['-(' c{2} ')' c{1} 't' c{1} c{2}];end
+cond=regexprep(strtrim(cond),'\s+(?:and|AND)\s+','&');
+pieces=regexp(cond,'&&?','split');
+for k=1:numel(pieces)
+    part=strtrim(pieces{k});
+    if startsWith(part,'(') && endsWith(part,')') && contains(part,'t'),part=part(2:end-1);end
+    [ops,sides]=regexp(part,'<=|>=|==|=|<|>','match','split');
+    sides=strtrim(sides);
+    if isempty(ops) || numel(ops)>2,error('FT:Class',bad,label);end
+    for m=1:numel(ops)
+        op=ops{m};
+        if strcmp(sides{m},'t')
+            b=sides{m+1};
+        elseif strcmp(sides{m+1},'t')
+            b=sides{m};
+            if op(1)=='<',op(1)='>';elseif op(1)=='>',op(1)='<';end
+        else
+            error('FT:Class',bad,label);
+        end
+        v=readFT(b,'bound',[label ' endpoint']);inclusive=contains(op,'=');
+        if op(1)~='<'
+            d=classOrderFT(v,lo);
+            if d>0,lo=v;lc=inclusive;elseif d==0,lc=lc && inclusive;end
+        end
+        if op(1)~='>'
+            d=classOrderFT(v,hi);
+            if d<0,hi=v;rc=inclusive;elseif d==0,rc=rc && inclusive;end
+        end
+    end
+end
+d=classOrderFT(lo,hi);
+if d>0 || (d==0 && ~(lc && rc)),error('FT:Class','%s has an empty interval.',label);end
+end
+
+function d=classOrderFT(a,b)
+if isequal(a,b),d=0;return;end
+if isAlways(a<b,'Unknown','false'),d=-1;
+elseif isAlways(a>b,'Unknown','false'),d=1;
+elseif isAlways(a==b,'Unknown','false'),d=0;
+else,error('FT:Bounds','Endpoint order is uncertain. Use numbers or positive a, T or alpha for the bounds.');
+end
+end
+
+function [edges,rows,points]=classPartitionFT(defs,t)
+% Every boundary and its reflection must cut both sides of the comparison.
+cuts=sym(0);knots=cell(1,numel(defs));
+for n=1:numel(defs)
+    f=defs(n).f;cuts=[cuts defs(n).lo defs(n).hi]; %#ok<AGROW>
+    nodes=struct('x',{},'arg',{},'kind',{});
+    for kind={'abs','sign','heaviside'}
+        terms=findSymType(f,kind{1});
+        for k=1:numel(terms)
+            node=terms(k);arg=children(node);if iscell(arg),arg=arg{1};end
+            if ~has(arg,t),continue;end
+            slope=diff(arg,t);
+            if has(slope,t) || ~zeroFT(imag(arg)) || ~isAlways(slope~=0,'Unknown','false')
+                if strcmp(kind{1},'abs'),continue;end
+                error('FT:Class','Signal row %d. Use a real linear argument with known nonzero slope for H or sgn.',n);
+            end
+            cuts(end+1)=-subs(arg,t,0)/slope; %#ok<AGROW>
+            nodes(end+1)=struct('x',node,'arg',arg,'kind',kind{1}); %#ok<AGROW>
+        end
+    end
+    knots{n}=nodes;
+end
+pos=sym([0 Inf]);
+for n=1:numel(cuts)
+    q=abs(cuts(n));
+    if any(arrayfun(@(k)isequal(q,pos(k)),1:numel(pos))),continue;end
+    for m=2:numel(pos)
+        d=classOrderFT(q,pos(m));
+        if d<0,pos=[pos(1:m-1) q pos(m:end)];break;end
+        if d==0,break;end
+    end
+end
+edges=[-fliplr(pos(2:end)) pos];
+if numel(edges)>69,error('FT:Class','Use fewer breakpoints in one signal.');end
+rows=struct('lo',{},'hi',{},'lc',{},'rc',{},'f',{});
+for n=1:numel(edges)-1
+    a=edges(n);b=edges(n+1);mid=classInsideFT(a,b,1);
+    [orig,id]=selectAt(mid);x=orig;
+    if id>0
+        nodes=knots{id};
+        for k=1:numel(nodes)
+            h=nodes(k);sg=classOrderFT(subs(h.arg,t,mid),sym(0));
+            switch h.kind
+                case 'abs',replacement=sg*h.arg;
+                case 'heaviside',replacement=sym(double(sg>0));
+                otherwise,replacement=sym(sg);
+            end
+            x=subs(x,h.x,replacement);
+        end
+    end
+    rows(n)=struct('lo',a,'hi',b,'lc',false,'rc',false,'f',x);
+end
+points=rows([]);
+for n=2:numel(edges)-1
+    a=edges(n);x=selectAt(a);
+    try
+        z=subs(x,t,a);
+        if any(contains(char(z),{'NaN','Inf','undefined'})),z=sym(NaN);end
+    catch
+        z=sym(NaN);
+    end
+    if isequaln(z,sym(NaN)) && has(x,t)
+        % Fill a removable hole (not a pole) by its common limit.
+        try
+            q=limit(x,t,a);
+            if ~any(contains(char(q),{'NaN','Inf','undefined','limit'})),z=q;end
+        catch
+        end
+    end
+    points(end+1)=struct('lo',a,'hi',a,'lc',true,'rc',true,'f',z); %#ok<AGROW>
+end
+    function [value,which]=selectAt(at)
+        value=sym(0);which=0;
+        for zidx=1:numel(defs)
+            row=defs(zidx);
+            left=classOrderFT(at,row.lo);right=classOrderFT(at,row.hi);
+            if (left>0 || (left==0 && row.lc)) && (right<0 || (right==0 && row.rc))
+                value=row.f;which=zidx;return
+            end
+        end
+    end
+end
+
+function v=classInsideFT(lo,hi,n)
+if isequal(lo,sym(-Inf)),v=hi-1/sym(n);
+elseif isequal(hi,sym(Inf)),v=lo+1/sym(n);
+else,v=(lo*n+hi)/(n+1);
+end
+if n==4
+    % A non-rational test point avoids repeatedly hitting zeros of periodic functions.
+    if isequal(hi,sym(Inf)),v=lo+sqrt(sym(2));else,v=lo+(hi-lo)/sqrt(sym(2));end
+end
+end
+
+function [flags,detail]=classComponentsFT(p,m,lo,hi,t)
+% Four independent components: real even, real odd, imaginary even, imaginary odd.
+% A nonzero interior witness can disprove an identity. A few matching
+% samples cannot prove it. 1 present, 0 absent, -1 undecided.
+even=(p+m)/2;odd=(p-m)/2;
+detail=[real(even) real(odd) imag(even) imag(odd)];
+flags=zeros(1,4);
+for k=1:4
+    x=detail(k);
+    if isequal(x,sym(0)),continue;end
+    x=simplify(x,'Steps',12);detail(k)=x;
+    if isequal(x,sym(0)) || isAlways(x==0,'Unknown','false'),continue;end
+    flags(k)=-1;
+    if isAlways(x~=0,'Unknown','false'),flags(k)=1;continue;end
+    for n=1:4
+        try
+            z=x;
+            if has(x,t),z=subs(x,t,classInsideFT(lo,hi,n));end
+            if any(contains(char(z),{'Inf','NaN','undefined'})),continue;end
+            if isAlways(z~=0,'Unknown','false'),flags(k)=1;break;end
+            % Generic parameter examples only disprove a universal identity.
+            vars=symvar(z);
+            if ~isempty(vars)
+                z=subs(z,vars,sym((1:numel(vars))+n));
+                if isfinite(double(z)) && isAlways(z~=0,'Unknown','false'),flags(k)=1;break;end
+            end
+        catch
+            % Never infer equality from a failed substitution.
+        end
+    end
+end
+end
+
+function flags=classMergeFT(states)
+flags=double(any(states==1,1));
+flags(flags==0 & any(states<0,1))=-1;
+end
+
+function a=classFromFlagsFT(flags)
+% A real spectrum has Hermitian time symmetry, an imaginary spectrum
+% anti-Hermitian symmetry. Even and odd terms cannot cancel each other.
+present=@(idx)classMergeFT(reshape(flags(idx),[],1));
+re=present([1 2]);im=present([3 4]);e=present([1 3]);o=present([2 4]);
+a.kind=classNameFT(re,im,'Real','Purely imaginary','Complex','Zero');
+a.parity=classNameFT(e,o,'Even','Odd','Neither','Both');
+a.spectrum=classNameFT(present([1 4]),present([2 3]),'Real','Purely imaginary','Both','Zero');
+a.cosine=e;a.sine=o;a.components=flags;
+end
+
+function out=classNameFT(x,y,first,second,both,zero)
+if x<0 || y<0,out='Undetermined';
+elseif x && y,out=both;
+elseif x,out=first;
+elseif y,out=second;
+else,out=zero;
+end
+end
+
+function [status,notes]=classExistFT(rows,impulses,t)
+% Absolute area, independent of the plot range. Prove only familiar cases.
+if ~isempty(impulses)
+    status='Distribution';
+    notes={'!An impulse is specified by its area. Use a generalized transform.'};
+    return
+end
+status='Yes';
+why='!Each piece is smooth between the listed boundaries, apart from possible removable holes.';
+for p=1:numel(rows)
+    r=rows(p);
+    if isequal(r.lo,r.hi) || isequal(r.f,sym(0)),continue;end
+    try
+        flag=classAreaPieceFT(r.f,r.lo,r.hi,t);
+    catch
+        flag=0; % An unrecognized symbolic form supplies no convergence proof.
+    end
+    if flag<0
+        status='No';
+        if flag==-2
+            why='!A nonremovable pole on a piece or its boundary makes the absolute area infinite.';
+        else
+            why='!At least one infinite tail has infinite absolute area. Oscillation cannot cancel inside an absolute value.';
+        end
+        break
+    elseif flag==0
+        status='Undetermined';
+        why='!Check possible poles, tails, extrema and jumps by hand. A finite plot cannot decide convergence.';
+    end
+end
+notes={why};
+if strcmp(status,'Yes')
+    notes{end+1}='!Finite absolute area guarantees an ordinary Fourier transform. Check the midpoint at jumps for inversion.';
+elseif strcmp(status,'No')
+    notes{end+1}='!The sufficient Dirichlet test fails. Conditional convergence or a generalized transform may still be possible.';
+end
+end
+
+function flag=classAreaPieceFT(x,lo,hi,t)
+% 1 = finite, 0 = unknown, -1 = divergent tail, -2 = local pole.
+flag=0;left=isequal(lo,sym(-Inf));right=isequal(hi,sym(Inf));
+if isSymType(x,'plus')
+    terms=children(x);if iscell(terms),terms=[terms{:}];end
+    if numel(terms)>12,return;end
+    test=arrayfun(@(k)classAreaPieceFT(terms(k),lo,hi,t),1:numel(terms));
+    if all(test==1),flag=1;elseif nnz(test~=1)==1,flag=min(test);end
+    return
+end
+% Collect growth rates of exponential factors, then remove one real tone.
+rate=sym(0);slope=sym(0);tone=[];freq=sym(0);
+for type={'sin','cos','exp'}
+    nodes=findSymType(x,type{1});
+    for k=1:numel(nodes)
+        node=nodes(k);if ~has(node,t),continue;end
+        if strcmp(type{1},'exp')
+            d=simplify(diff(node,t)/node);
+            if ~zeroFT(diff(d,t,2)),return;end
+            slope=slope+real(diff(d,t));rate=rate+real(subs(d,t,0));
+        else
+            if ~isempty(tone),return;end
+            arg=children(node);if iscell(arg),arg=arg{1};end
+            freq=diff(arg,t);tone=node;
+            if has(freq,t) || ~zeroFT(imag(arg)),return;end
+        end
+        x=x/node; % Preserve the other factors until their rates have been read.
+        if ~strcmp(type{1},'exp'),break;end
+    end
+end
+[P,Q]=numden(x);
+pn=double(polynomialDegree(P,t));qn=double(polynomialDegree(Q,t));
+if ~isfinite(pn) || ~isfinite(qn) || pn>64 || qn>64,return;end
+yes=@(cond)isAlways(cond,'Unknown','false');
+if ~yes(Q~=0)
+    % A real linear denominator or its square can have only one pole.
+    if qn~=1 && qn~=2,return;end
+    lead=diff(Q,t,qn);
+    if ~yes(lead~=0),return;end
+    tmp=Q;if qn==2,tmp=diff(Q,t);end
+    b=-subs(tmp,t,0)/lead;
+    if ~zeroFT(imag(b)) || ~zeroFT(Q-lead*(t-b)^qn/factorial(qn)),return;end
+    if ~yes(b<lo | b>hi)
+        if ~yes(b>=lo & b<=hi),return;end
+        val=subs(P,t,b);
+        if ~isempty(tone),val=val*subs(tone,t,b);end
+        if yes(val~=0),flag=-2;return;end
+        if qn~=1 || ~zeroFT(val),return;end % simple removable hole, e.g. sinc
+    end
+end
+if ~left && ~right,flag=1;return;end
+if yes(slope<0),flag=1;return;end
+if zeroFT(slope)
+    if (~left && yes(rate<0)) || (~right && yes(rate>0)),flag=1;return;end
+    if zeroFT(rate)
+        if qn-pn>=2,flag=1;return;end
+    elseif ~((left && yes(rate<0)) || (right && yes(rate>0)))
+        return
+    end
+elseif ~yes(slope>0)
+    return
+end
+if ~isempty(tone) && ~yes(freq~=0) && ~yes(subs(tone,t,0)~=0),return;end
+if pn>0,P=diff(P,t,pn);end
+if yes(P~=0),flag=-1;end
+end
+
+function drawClassFT(ax,n,scale,g)
+% Reflect one sampled trace, including endpoints, so close cuts stay aligned.
+t=g.t;W=double(g.W);r=g.rows;imp=sym(zeros(0,2));
+% Keep undefined endpoint values out of the symbolic plotting expressions.
+missing=arrayfun(@(u)contains(char(u.f),'NaN'),r);
+holes=[r(missing).lo];r=r(~missing);N=numel(r);
+if isfield(g,'impulses') && ~isempty(g.impulses),imp=g.impulses;end
+data=[imp(:).' holes];
+if N>0,data=[[r.f] [r.lo] [r.hi] data];end
+v=symvar(data);v=v(~ismember(v,t));notes={};
+if ~isempty(v)
+    names=arrayfun(@char,v,'UniformOutput',false);vals=ones(size(v));
+    vals(strcmp(names,'w0'))=2;data=subs(data,v,vals);
+    note='Plot parameters = 1';
+    if any(vals==2),note='Plot uses w0 = 2, others = 1';end
+    notes{end+1}=note;
+end
+lo=double(data(N+(1:N)));hi=double(data(2*N+(1:N)));
+S=reshape(double(data(3*N+(1:numel(imp)))),[],2);
+edges=[lo hi];poles=double(data(3*N+numel(imp)+1:end));
+for k=1:N
+    expr=data(k);
+    for kind={'heaviside','sign'}
+        nodes=findSymType(expr,kind{1});
+        for h=1:numel(nodes)
+            a=children(nodes(h));if iscell(a),a=a{1};end
+            d=diff(a,t);if has(d,t) || zeroFT(d),continue;end
+            q=double(-subs(a,t,0)/d);
+            if isreal(q) && q>=lo(k) && q<=hi(k),edges(end+1)=q;end %#ok<AGROW>
+        end
+    end
+    % Split rational poles before plotting. A removable hole also gets a gap.
+    [~,den]=numden(expr);
+    if has(den,t)
+        try
+            if polynomialDegree(den,t)<=8
+                z=roots(sym2poly(den));z=real(z(abs(imag(z))<1e-8*(1+abs(z))));
+                poles=[poles z(z>=lo(k) & z<=hi(k)).']; %#ok<AGROW>
+            end
+        catch
+            % Non-polynomial denominators are checked at the samples below.
+        end
+    end
+end
+poles=poles(abs(poles)<=W);
+points=setdiff(edges(abs(edges)<=W),poles);
+cuts=unique([-W points poles W]);pieces=cell(1,numel(cuts)-1);
+for k=1:numel(pieces)
+    count=max(48,ceil(1500*(cuts(k+1)-cuts(k))/W));
+    samples=linspace(cuts(k),cuts(k+1),count+2);
+    pieces{k}=[samples(2:end-1) NaN];
+end
+x=[pieces{:} points];z=zeros(size(x));
+for k=1:N
+    inside=(x>lo(k) & x<hi(k)) | (x==lo(k) & r(k).lc) | (x==hi(k) & r(k).rc);
+    if any(inside),z(inside)=ftPlotValues(data(k),x(inside));end
+end
+[loc,~,id]=unique(S(:,1));weight=zeros(size(loc));
+for k=1:numel(id),weight(id(k))=weight(id(k))+S(k,2);end
+labels={'Real part','Imaginary part'};
+if n==1,y=real(z);area=real(weight);else,y=imag(z);area=imag(weight);end
+y(~isfinite(x) | ~isfinite(z))=NaN;
+keep=area~=0 & abs(loc)<=W;
+if any(area~=0 & ~keep),notes{end+1}='Some impulses outside range';end
+loc=loc(keep);area=area(keep);
+if ~isempty(loc),notes{end+1}='Arrow weights give areas';end
+lineIdx=1:numel(x)-numel(points);dotIdx=numel(lineIdx)+(1:numel(points));
+amp=sort(abs(y(isfinite(y))));
+if ~isempty(poles) && ~isempty(amp)
+    cap=1.6*amp(max(1,round(.97*numel(amp))));
+    if cap>0 && amp(end)>cap
+        amp=amp(amp<=cap);notes{end+1}='View limited near poles';
+    end
+end
+R=max([0 amp(:).' abs(area(:).')]);if R==0,R=1;end
+ink=[.08 .15 .24];col=[.005 .39 .36;.82 .29 .055;.36 .20 .69];
+cla(ax);hold(ax,'on');grid(ax,'on');
+set(ax,'Color','white','XColor',ink,'YColor',ink,'GridColor',ink,...
+    'FontUnits','pixels','FontSize',13*scale,'Box','on');
+xlim(ax,1.05*[-W W]);ylim(ax,1.16*[-R R]);
+styles={'-','--',':'};width=[3.6 2.4 1.7];sx=[1 -1 1];sy=[1 1 -1];
+traces=gobjects(1,3);
+for k=1:3
+    c=col(k,:);args={styles{k},'Color',c,'LineWidth',width(k)};
+    traces(k)=plot(ax,sx(k)*x(lineIdx),sy(k)*y(lineIdx),args{:});
+    if ~isempty(points)
+        plot(ax,sx(k)*points,sy(k)*y(dotIdx),'o','Color',c,'MarkerSize',10-2*k,'MarkerFaceColor',c);
+    end
+    for h=1:numel(loc)
+        u=sx(k)*loc(h);b=sy(k)*area(h);marker='^';if b<0,marker='v';end
+        plot(ax,[u u],[0 b],args{:});
+        plot(ax,u,b,marker,'Color',c,'MarkerSize',13-2*k,'MarkerFaceColor',c);
+    end
+end
+xlabel(ax,'t (s)');ylabel(ax,labels{n});
+title(ax,[{'Signal symmetry'} notes],'Color',ink,'Interpreter','none','FontSize',14*scale);
+legend(ax,traces,{'f(t)','f(-t)','-f(t)'},'Orientation','horizontal',...
+    'Location','southoutside','Box','off','TextColor',ink,'FontSize',13*scale);
+hold(ax,'off');
 end
