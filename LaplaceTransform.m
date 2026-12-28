@@ -10,6 +10,8 @@ function [a,steps,r]=LaplaceTransform(mode,varargin)
 % [a,steps,r]=LaplaceTransform('train','delta(t)-2*delta(t-1)',3)
 % [a,steps,r]=LaplaceTransform('sift','cos(t)*delta(2*t-1)',0,pi)
 % [a,steps,r]=LaplaceTransform('derivative',{0,'2+t'; 1,3; 4,0})
+% Ordinary intervals: use 't+2 | 0 | 1' or 't+2, 0 <= t < 1', one
+% per line. Gaps are zero. Only t >= 0 enters a unilateral transform.
 %
 % LT2  inverse gives detailed partial fractions for strictly proper rational
 %      terms times exp(-d*s), d >= 0. Use a positive symbol for a delay.
@@ -47,6 +49,9 @@ switch lower(char(mode))
         a=signalForm(varargin{:});
     case '@solve'
         a=signalReport(varargin{:});
+    case '@intervals'
+        % Shared only by the causal signal and differential equation tools.
+        [a,steps,r]=ltPieceRows(varargin{:});
     case {'convolution','product'}
         [a,steps,r]=cvSolve(lower(char(mode)),varargin{:});
     case 'inverse'
@@ -80,6 +85,7 @@ switch index
         f.lecture='LT1, LT3';
         f.labels={'Signal   f(t)',ownS};f.heights=[120 72];
         f.hint='Enter a formula in t. Use H(t-d) for a step and delta(t-d) for an impulse. The full area at zero counts.';
+        f.note=ltPieceHint();
         f.demo={'2*delta(t-1)-3*H(t-2)',''};
     case 2
         f.lecture='LT2';
@@ -93,9 +99,9 @@ switch index
         f.note='Use H(t-d) and delta(t-d) for the time-domain answer.';
         f.demo={'exp(-5*s)*(s+7)/(s+3)',''};
     case 4
-        f.labels={'Period   T','One cycle   /   start, formula',ownS};f.heights=[42 130 62];
-        f.hint='Start at 0. Put each change on its own line, including zero intervals. The last line ends at T.';
-        f.note='Use absolute t and positive time parameters. Choose Integrate or Unit steps under Working.';
+        f.labels={'Period   T','One cycle   /   intervals or start, formula',ownS};f.heights=[42 130 62];
+        f.hint='One cycle [0,T). For start, formula rows, start at 0 and include gaps. The last row ends at T. Use positive time parameters.';
+        f.note=ltPieceHint();
         f.demo={'3',sprintf('0, 2*t\n1, 2\n2, 0'),''};
         f.presets={'Ramp and hold','Gated cosine'};
         f.examples={f.demo,{'2*pi/w',sprintf('0, A*cos(w*t)\npi/(2*w), 0'),''}};
@@ -118,6 +124,7 @@ switch index
     otherwise
         error('Unknown signal mode.')
 end
+if any(index==[2 3]),f.note=[f.note ' Time answers accept intervals. ' ltPieceHint()];end
 end
 
 function report=signalReport(index,v)
@@ -132,14 +139,7 @@ if index==7
 end
 own=strtrim(v{end});report.graphs={};report.plot=[];
 if index==4
-    rows=regexp(v{2},'\r\n|\r|\n','split');data=cell(0,2);
-    for j=1:numel(rows)
-        if isempty(strtrim(rows{j})),continue;end
-        pair=strsplit(rows{j},',','CollapseDelimiters',false);
-        if numel(pair)~=2,error('Line %d needs a start time, a comma and one formula.',j);end
-        data(end+1,:)=pair; %#ok<AGROW>
-    end
-    [answer,~,r]=LaplaceTransform('periodic',v{1},data,own);
+    [answer,~,r]=LaplaceTransform('periodic',v{1},v{2},own);
     report.answer={'#Repeating signal',['F(s)=' tex(answer)],['P(s)=' tex(r.P)],...
         '!P(s) covers one cycle. F(s) covers all repetitions.'};
     report.preview=[r.preview {'!Time parameters are positive. Use the same time units for every interval.'}];
@@ -162,6 +162,9 @@ kind={'s','t','t','','s','value'};
 report.answer={'#Result',[lhs{index} tex(answer)]};
 report.preview=r.preview;
 report.working=reshape(work,1,[]);
+if index==1 && exist('Math3ExamForm','file')==2
+    [report.answer,report.working]=Math3ExamForm(report.answer,report.working,'F(s)',answer,sym('s'),@tex);
+end
 report.status=checkLabel(r.verified);
 report.checks={'#Independent check'};
 if index==2
@@ -190,11 +193,16 @@ else
 end
 if ~isempty(own)
     try
-        mine=parseExpression(own,kind{index});
+        notes={};
+        if strcmp(kind{index},'t')
+            [mine,notes]=ltTimeInput(own,'f_{\mathrm{you}}');
+        else
+            mine=parseExpression(own,kind{index});
+        end
     catch err
         error('Check the optional answer. %s',err.message)
     end
-    report.preview=[report.preview {'#Your entry for comparison',[lhs{index} tex(mine)]}];
+    report.preview=[report.preview {'#Your entry for comparison',[lhs{index} tex(mine)]} notes];
     match=[];
     try
         if any(index==[2 3])
@@ -686,6 +694,7 @@ end
 
 function [y,steps,info]=solveImpulse(mode,expression,varargin)
 mode=validatestring(mode,{'forward','inverse','sift','train'});
+piecePreview={};
 info=struct('mode',mode,'verified',false,'delays',sym([]),'areas',sym([]),...
     'regular',sym(0),'cuts',sym(0),'T',[],'bounds',[],'outside',sym([]));
 if strcmp(mode,'inverse')
@@ -694,13 +703,17 @@ if strcmp(mode,'inverse')
     [y,steps,info]=invert(F,info);
     original=F;
 else
-    f=parseExpression(expression,'t');
+    if strcmp(mode,'forward')
+        [f,piecePreview]=ltTimeInput(expression,'f');
+    else
+        f=parseExpression(expression,'t');
+    end
     [y,steps,info]=transform(f,info,varargin{:});
     original=f;
 end
 info.input=original;
 % The first expression in each mode already contains the parsed problem.
-info.preview={'#What MATLAB read',steps{2}};
+info.preview=[{'#What MATLAB read',steps{2}} piecePreview];
 if strcmp(mode,'sift')
     rules=struct('ask','ask if encountered','full','full weight',...
         'half','half weight','exclude','excluded');
@@ -979,6 +992,18 @@ function [F,steps,info]=solvePeriodic(period,pieces,candidate)
 t=sym('t'); s=sym('s'); u=sym('u');
 T=readExpr(period,'Period','');
 if ~positive(T),error('Use a positive period, for example 3, T or 2*pi/w.');end
+shown={};
+if ltHasBounds(pieces)
+    [pieces,shown]=ltPieceRows(pieces,T,'f',@(v)readExpr(v,'Bound',''),@(v)readExpr(v,'Formula','t'));
+elseif ischar(pieces) || (isstring(pieces) && isscalar(pieces))
+    lines=regexp(char(pieces),'[\r\n;]+','split');pieces=cell(0,2);
+    for j=1:numel(lines)
+        if isempty(strtrim(lines{j})),continue;end
+        pair=strsplit(lines{j},',','CollapseDelimiters',false);
+        if numel(pair)~=2,error('Line %d needs a start time, a comma and one formula.',j);end
+        pieces(end+1,:)=pair; %#ok<AGROW>
+    end
+end
 if ~ismatrix(pieces) || isempty(pieces) || size(pieces,2)~=2
     error('Use two columns, one start time and one formula for each row.')
 end
@@ -1118,8 +1143,12 @@ steps=[aSteps bSteps common];
 info=struct('T',T,'P',P,'F',F,'window',window,'edges',d,'inputs',f,...
     'Pstep',Pstep,'verified',verified,'match',match,'hasCandidate',hasCandidate);
 read={'#What MATLAB read',[periodText ',\qquad f(t+T)=f(t),\quad t\geq 0']};
-for k=1:n
-    read{end+1}=['f(t)=' tex(f(k)) ',\qquad ' tex(d(k)) '\leq t < ' tex(d(k+1))]; %#ok<AGROW>
+if isempty(shown)
+    for k=1:n
+        read{end+1}=['f(t)=' tex(f(k)) ',\qquad ' tex(d(k)) '\leq t < ' tex(d(k+1))]; %#ok<AGROW>
+    end
+else
+    read=[read shown];
 end
 if hasCandidate
     read=[read {'#Your entry for comparison',['F(s)=' tex(candidate)]}];
@@ -1189,6 +1218,134 @@ catch
 end
 end
 
+% Convert explicit intervals to the original start, formula representation.
+% Strict/open endpoints are retained for the preview. Integrals and jumps
+% use one-sided limits, so isolated point values never become impulses.
+function hint=ltPieceHint()
+hint='Enter one piece per line, e.g. t+2 | 0 | 1 or t+2, 0 <= t < 1. Try 1-abs(t), abs(t) <= 1. Only t >= 0. Gaps are zero.';
+end
+
+function yes=ltHasBounds(raw)
+yes=(ischar(raw) || (isstring(raw) && isscalar(raw))) && ...
+    any(ismember(char(raw),['|<>' char(8804) char(8805)]),'all');
+end
+
+function [f,shown]=ltTimeInput(raw,tag)
+if ~ltHasBounds(raw)
+    f=parseExpression(raw,'t');shown={};return
+end
+[~,shown,f]=ltPieceRows(raw,[],tag,@(v)parseExpression(v,'bound'),@(v)parseExpression(v,'t'));
+end
+
+function [rows,shown,signal]=ltPieceRows(raw,T,tag,bound,expr)
+lines=regexp(char(raw),'[\r\n;]+','split');
+pieces=cell(0,5);zeroTime=sym(0);forever=sym(inf);
+for k=1:numel(lines)
+    line=strtrim(lines{k});if isempty(line),continue;end
+    try
+        line=strrep(strrep(strrep(line,char(8804),'<='),char(8805),'>='),char(8722),'-');
+        % abs(t) equals t everywhere on the unilateral domain.
+        line=regexprep(line,'\<abs\s*\(\s*t\s*\)','(t)');
+        if contains(line,'|')
+            parts=strtrim(strsplit(line,'|','CollapseDelimiters',false));
+            if numel(parts)~=3,error('Use formula | lower | upper.');end
+            lo=ltEdge(parts{2},bound);hi=ltEdge(parts{3},bound);lc=true;rc=false;
+        else
+            parts=strtrim(strsplit(line,',','CollapseDelimiters',false));
+            if numel(parts)~=2,error('Use formula, 0 <= t < 1.');end
+            [lo,hi,lc,rc]=ltInterval(parts{2},bound);
+        end
+        body=expr(parts{1});
+        if hasSymType(body,'dirac') || hasSymType(body,'heaviside')
+            error('Use smooth pieces. Put steps and impulses in the ordinary formula or event format.')
+        end
+        if ltOrder(lo,hi)>=0,error('The lower bound must be below the upper bound.');end
+        if ltOrder(hi,zeroTime)<=0,continue;end
+        if ltOrder(lo,zeroTime)<0,lo=zeroTime;lc=true;end
+        if ~isempty(T)
+            if isequal(hi,forever),hi=T;end
+            if ltOrder(hi,T)>0 || ltOrder(lo,T)>=0,error('Enter one cycle with endpoints in [0,T].');end
+            if same(hi,T),rc=false;end
+        end
+        if isequal(hi,forever),rc=false;end
+        ix=size(pieces,1)+1;
+        while ix>1 && ltOrder(lo,pieces{ix-1,1})<0,ix=ix-1;end
+        pieces=[pieces(1:ix-1,:);{lo hi body lc rc};pieces(ix:end,:)];
+    catch err
+        error('Line %d. %s',k,err.message)
+    end
+end
+rows=cell(0,2);edge=zeroTime;signal=sym(0);t=sym('t');
+shown={'!Only t >= 0 is used. Gaps are zero. Endpoint values do not change integrals or jump areas.'};
+if ~isempty(T),shown{1}='!Only one cycle [0,T) is used. Gaps are zero. Endpoint values do not change integrals.';end
+for k=1:size(pieces,1)
+    lo=pieces{k,1};hi=pieces{k,2};body=pieces{k,3};
+    cmp=ltOrder(edge,lo);
+    if cmp>0 || (cmp==0 && k>1 && pieces{k-1,5} && pieces{k,4})
+        error('Overlapping intervals. Use < on one side of a shared boundary.')
+    end
+    if cmp<0,rows(end+1,:)={edge zeroTime};end %#ok<AGROW>
+    rows(end+1,:)={lo body};edge=hi; %#ok<AGROW>
+    ls='<';rs='<';
+    if pieces{k,4},ls='\leq ';end
+    if pieces{k,5},rs='\leq ';end
+    if isequal(hi,forever)
+        limits=[tex(lo) ls 't'];
+    else
+        limits=[tex(lo) ls 't' rs tex(hi)];
+    end
+    shown{end+1}=[tag '(t)=' tex(body) ',\qquad ' limits]; %#ok<AGROW>
+    if nargout>2
+        window=sym(1);
+        if ~zero(lo),window=heaviside(t-lo);end
+        if ~isequal(hi,forever),window=window-heaviside(t-hi);end
+        signal=signal+body*window;
+    end
+end
+if isempty(rows),shown{end+1}=[tag '(t)=0,\qquad t\geq 0'];end
+if isempty(T),T=forever;end
+if ltOrder(edge,T)<0,rows(end+1,:)={edge zeroTime};end
+end
+
+function [lo,hi,lc,rc]=ltInterval(condition,bound)
+raw=regexprep(condition,'\s+','');
+ops=regexp(raw,'<=|>=|<|>','match');
+terms=regexp(raw,'<=|>=|<|>','split');
+idx=find(strcmp(terms,'t') | strcmp(terms,'(t)'));
+if numel(idx)~=1 || isempty(ops) || numel(ops)>2 || (numel(ops)==2 && idx~=2)
+    error('Use 0 <= t < 1, t >= 2 or abs(t) <= 1.')
+end
+if all(startsWith(ops,'>'))
+    terms=fliplr(terms);ops=fliplr(ops);idx=numel(terms)+1-idx;
+elseif ~all(startsWith(ops,'<'))
+    error('Use a consistent direction, e.g. 0 <= t < 1.')
+end
+lo=sym(-inf);hi=sym(inf);lc=false;rc=false;
+if idx>1,lo=ltEdge(terms{1},bound);lc=contains(ops{1},'=');end
+if idx<numel(terms),hi=ltEdge(terms{end},bound);rc=contains(ops{end},'=');end
+end
+
+function b=ltEdge(txt,bound)
+if any(strcmpi(txt,{'inf','+inf'})),b=sym(inf);
+elseif strcmpi(txt,'-inf'),b=sym(-inf);
+else,b=bound(txt);
+end
+end
+
+function cmp=ltOrder(a,b)
+if isequal(a,b),cmp=0;
+elseif isequal(a,sym(-inf)) || isequal(b,sym(inf)),cmp=-1;
+elseif isequal(b,sym(-inf)) || isequal(a,sym(inf)),cmp=1;
+else
+    delta=simplify(a-b);
+    if zero(delta),cmp=0;
+    elseif positive(delta),cmp=1;
+    elseif positive(-delta),cmp=-1;
+    else,error('Use bounds with a definite order. Try numeric times.');
+    end
+end
+end
+
 % LT7   Causal convolutions. Each delay pair has its own integration bounds.
 function f=cvForm(key)
 f.lecture='LT7';
@@ -1202,8 +1359,10 @@ else
     f.labels={'f(t) or input u(t)','g(t) or impulse response h(t)','My convolution in t   /   optional'};
     f.demo={'exp(-2*t)','3*t',''};
     f.hint='Enter causal signals for t >= 0. For a system at rest, enter the input and the impulse response. A unit step is 1.';
-    f.note='Use numbers, polynomials, exponentials and sinusoids. A pulse can be H(t-1)-H(t-3). No impulses. Working shows both orders.';
+    f.note='Numeric constants and ordinary signals only. A pulse can be H(t-1)-H(t-3).';
 end
+if strcmp(key,'product'),f.note=[f.note ' Time answers accept intervals.'];end
+f.note=[f.note ' ' ltPieceHint()];
 end
 
 function [a,steps,r]=cvSolve(key,first,second,own)
@@ -1212,7 +1371,7 @@ if nargin<3,second=[];end
 if nargin<4,own=[];end
 t=sym('t');s=sym('s');
 prodMode=strcmp(key,'product');
-preview={'#What MATLAB read'};
+preview={'#What MATLAB read'};readF={};
 steps={};
 if prodMode
     F=cvInput(first,'s','First transform');
@@ -1234,9 +1393,9 @@ if prodMode
     q=f;d=sym(0);v=g;b=sym(0);
     lhs='\mathcal{L}^{-1}\{P(s)\}';
 else
-    f=cvInput(first,'t','First signal');
-    g=cvInput(second,'t','Second signal');
-    preview=[preview {['f(t)=' tex(f)],['g(t)=' tex(g)]}];
+    [f,readF]=cvInput(first,'t','First signal','f');
+    [g,readG]=cvInput(second,'t','Second signal','g');
+    preview=[preview {['f(t)=' tex(f)]} readF {['g(t)=' tex(g)]} readG];
     [q,d,F]=cvParts(f,'First signal');
     [v,b,G]=cvParts(g,'Second signal');
     P=simplify(F*G);
@@ -1287,8 +1446,8 @@ else
 end
 r.comparison='Not entered';
 if ~cvEmpty(own)
-    mine=cvInput(own,'t','Optional answer');
-    preview=[preview {'#Your entry for comparison',['c_{\mathrm{you}}(t)=' tex(mine)]}];
+    [mine,readC]=cvInput(own,'t','Optional answer','c_{\mathrm{you}}');
+    preview=[preview {'#Your entry for comparison',['c_{\mathrm{you}}(t)=' tex(mine)]} readC];
     match=[];
     try
         mineS=solveImpulse('forward',mine);
@@ -1315,7 +1474,7 @@ if ~cvEmpty(own)
     r.checks=[{['#' r.status],test,'!Comparison uses the causal transform. Isolated endpoint values are ignored.'} r.checks];
 end
 r.f=f;r.g=g;r.F=F;r.G=G;r.product=P;r.forward=a;r.reverse=other;
-r.preview=preview;r.working=steps;
+r.preview=preview;r.working=steps;r.readF=readF;
 r.graphs={'Convolution in time','Overlap at one time'};
 r.plot=@(ax,k,scale)cvGraph(ax,k,scale,q,d,v,b,a);
 end
@@ -1324,10 +1483,15 @@ function yes=cvEmpty(x)
 yes=isempty(x) || ((ischar(x)||isstring(x)) && isscalar(string(x)) && strlength(strtrim(string(x)))==0);
 end
 
-function z=cvInput(raw,variable,tag)
+function [z,shown]=cvInput(raw,variable,tag,letter)
 if cvEmpty(raw),error('%s is empty.',tag);end
+shown={};
 try
-    z=parseExpression(raw,variable);
+    if strcmp(variable,'t')
+        [z,shown]=ltTimeInput(raw,letter);
+    else
+        z=parseExpression(raw,variable);
+    end
     names=symvar(z);
     if any(string(names)~=string(variable),'all')
         error('Use numeric coefficients and %s as the only variable.',variable)

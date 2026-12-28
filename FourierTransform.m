@@ -1,7 +1,7 @@
 function [a,steps,r]=FourierTransform(mode,varargin)
 %FOURIERTRANSFORM  Continuous Fourier transforms for the Math3 window.
 % Run without arguments for the app. Requires Symbolic Math Toolbox.
-% [F,steps,r]=FourierTransform('intervals','3*t+2 | -2 | 4','5*pi','')
+% [F,steps,r]=FourierTransform('intervals','3*t+2, -2 <= t < 4','5*pi','')
 % [xy,steps,r]=FourierTransform('cartesian','3/(4-j*w)',8,'','')
 % [polar,steps,r]=FourierTransform('polar','5/(2+j*w)',9,'','')
 % [F,steps,r]=FourierTransform('linearity','3*exp(-4*t)*H(t)-2*(H(t+1)-H(t-1))',10)
@@ -31,7 +31,8 @@ function [a,steps,r]=FourierTransform(mode,varargin)
 % [a,steps,r]=FourierTransform('roc','1/(s+3)','Right-sided G(s)')
 % a.lower, a.upper are open boundaries. a.exists tests absolute convergence.
 % Modes 1 to 13 also accepted. Use w in rad/s, j or i, sinc(x)=sin(x)/x.
-% Pass rows as formula | lower | upper, separated by ; or newlines.
+% One time piece per line: t+2, -2 <= t < 1  or  1-abs(t), abs(t) <= 1.
+% Legacy formula | lower | upper means lower <= t < upper. Semicolons also work.
 % All intervals are zero outside. Endpoint conventions do not affect F.
 % Each piece is a real polynomial of degree <=2 times exp(b*t), b real.
 % Nonzero infinite tails must decay. Symbols a, T, alpha positive, A real.
@@ -87,15 +88,16 @@ s.lecture='FT1';
 s.note='Type w and j or i. Here sinc(x) = sin(x)/x. A real, a, alpha and T positive. Graphs use 1 for symbols.';
 switch k
     case 1
-        s.labels={'f(t) | lower | upper  (s)','Inverse cutoff (rad/s) or Inf','Your F(w)  (optional)'};
+        s.labels={'Signal f(t) by interval (s)','Inverse cutoff (rad/s) or Inf','Your F(w)  (optional)'};
         s.heights=[83 36 53];
-        s.hint='One row per interval, in time order. Zero elsewhere. Split at every change. Use -Inf or Inf for tails.';
-        s.demo={'2-t | -1 | 2','Inf',''};
-        s.presets={'Left tail','Two different slopes','Displaced pulse','Decaying product'};
-        s.examples={{'4*exp(3*t) | -Inf | 0','Inf',''},...
-            {sprintf('t+2 | -2 | 0\n2-t/2 | 0 | 4'),'3*pi',''},...
-            {'A | 1 | 1+2*T','Inf',''},{'(t+2)*exp(-a*t) | 0 | Inf','Inf',''}};
-        s.note=['Quadratic or lower, optionally times exp(b*t). ' s.note];
+        s.hint='Zero outside the listed intervals. Use t < 0 or t >= 0 for tails.';
+        s.demo={'2-t, -1 <= t < 2','Inf',''};
+        s.presets={'Left tail','Two different slopes','Displaced pulse','Decaying product','Triangle · absolute value'};
+        s.examples={{'4*exp(3*t), t < 0','Inf',''},...
+            {sprintf('t+2, -2 <= t < 0\n2-t/2, 0 <= t < 4'),'3*pi',''},...
+            {'A, 1 <= t < 1+2*T','Inf',''},{'(t+2)*exp(-a*t), t >= 0','Inf',''},...
+            {'1-abs(t), abs(t) <= 1','Inf',''}};
+        s.note=['Real polynomial through degree 2, optionally times exp(b*t). ' s.note];
     case 2
         s.labels={'Given F(w)','Plot to +/- (rad/s)','Your Re F  (optional)','Your Im F  (optional)'};
         s.heights=[64 36 44 44];
@@ -117,22 +119,19 @@ switch k
         s.lecture='FT2';
         s.labels={'Signal f(t) =','Plot to +/- (rad/s)','Your F(w)  (optional)'};
         s.heights=[92 36 52];
-        s.hint=['Type the whole sum or one term per line. Use H(t) for a step, H(-t) for a step to the left, ' ...
-            'and abs(t) for absolute value.'];
+        s.hint='Use a sum, separate terms or interval rows. A preset resets the fields.';
         s.demo={'4*exp(-5*t)*H(t) + 3*exp(2*t)*H(-t)','12',''};
         s.presets={'Sum of two decaying signals?','One signal on each side of zero?',...
             'Exponential on both sides?','Centred rectangular pulse?','Exponential plus a pulse?'};
         s.examples={{'5*exp(-3*t)*H(t)-2*exp(-4*t)*H(t)','12',''},s.demo,...
             {'4*exp(-3*abs(t))','10',''},{'-3*(H(t+5)-H(t-5))','2*pi',''},...
             {'5*exp(-2*abs(t))+3*(H(t+1)-H(t-1))','12',''}};
-        s.note=['Up to 16 decaying exponentials and centred pulses. Put the difference of two steps in parentheses. ' ...
-            'For other piecewise signals use Transform by intervals.'];
+        s.note='Use H(t) for a step. Whole terms add. Piecewise intervals must be disjoint.';
     case 5
         s.lecture='FT3';
         s.labels={'1. Given F(w) or f(t)','2. Find the FT of g(t) =','Graph range +/- (rad/s)','Your G(w)  (optional)'};
-        s.heights=[52 52 35 42];
-        s.hint=['Type directly or load a preset before editing. In box 2, f(t) is the original signal. ' ...
-            'F(t) is the spectrum F(w) with w replaced by t.'];
+        s.heights=[64 52 35 42];
+        s.hint='Box 1 accepts time pieces. In box 2 use f(t) for the signal or F(t) for duality.';
         % Keep each menu label with its editable inputs. No solver depends on the order.
         choices={...
             '1st shift · cosine, given F(w)', {'2/(3+j*w)','f(t)*cos(6*t)','12',''};...
@@ -156,13 +155,12 @@ switch k
         s.presets=choices(:,1).';
         s.examples=choices(:,2).';
         s.demo=s.examples{1};
-        s.note=sprintf(['1   Enter F(w) or f(t), including sgn(t). H(t) is the step. Use F alone for a general pair.\n' ...
-            '2   Use capital F(t) for duality. Real or complex factors work on either side, e.g. F(t)*(j/3).']);
+        s.note='Use sgn(t), H(t) or F for a general pair. F(t) uses t in place of w. Real or complex factors work on either side. Load a preset before editing.';
     case 6
         s.lecture='FT3';
         s.labels={'Given G(w)','Plot to +/- (rad/s)','Your g(t)  (optional)','Required shift property'};
-        s.heights=[60 36 50 34];
-        s.hint='Enter the whole spectrum and press Solve. Auto identifies the shift. Choose first (frequency) or second (time) only if required.';
+        s.heights=[60 36 62 34];
+        s.hint='Box 3 accepts time pieces. Auto finds the shift. Choose first (frequency) or second (time) only if required.';
         s.choices={[],[],[],{'auto','first','second','both'}};
         s.demo={'6*exp(-j*3*w)/(2+j*w)','10','','auto'};
         s.presets={'First shift / frequency','Second shift / time','Both shifts','Advance'};
@@ -183,10 +181,9 @@ switch k
             'No initial values. For old lists only, enter y then u coefficients, highest order first.'];
     case 8
         s.lecture='FT4';
-        s.labels={'Signal f(t)  (whole expression)','Plot to +/- (rad/s)','Your F(w)  (optional)'};
+        s.labels={'Signal f(t)  (formula or pieces)','Plot to +/- (rad/s)','Your F(w)  (optional)'};
         s.heights=[72 36 58];
-        s.hint=['Enter a signal or load a preset first. It resets all three fields. ' ...
-            'Edit the numbers, then Solve. The range only affects graphs.'];
+        s.hint='Use one formula for impulses. Time pieces can have finite support or constant tails. Presets reset all fields.';
         s.demo={'2*cos(3*t)+sin(5*t)','9',''};
         s.presets={'Phasors + linearity · sin and cos','2nd shift · delayed impulse',...
             'Duality + 1st shift · DC and tone','Signum · damping limit',...
@@ -201,8 +198,7 @@ switch k
         s.lecture='FT4';
         s.labels={'Signal f(t)  (formula or pieces)','Plot to +/- (s)  (optional)'};
         s.heights=[102 36];
-        s.hint=['Type a formula or one piece per line, e.g. t^2, -2 <= t < 2. ' ...
-            'A preset replaces both boxes. The plot range only changes the graphs.'];
+        s.hint='Use a formula or pieces. A preset resets both fields. Range only affects plots.';
         s.note=['Use i or j, exp, sin, cos, abs, H, sgn or delta. ' ...
             'Try piecewise(t<0,-1,1). ' ...
             'Unlisted times are zero. Use Inf for infinity.'];
@@ -222,9 +218,44 @@ switch k
     case 13,s=rocFormFT();
     otherwise,error('FT:Task','Choose task 1 to 13.');
 end
+if ismember(k,[1 4 5 6 8:13])
+    % One common, visible convention for every time-piece field.
+    s.hint=sprintf('%s\nOne piece per line: t+2, -2 <= t < 1\nAlso: 1-abs(t), abs(t) <= 1\nOr: t+2 | -2 | 1  (same as first row)',s.hint);
+end
 end
 
 function r=ftReport(k,v)
+r=solveReportFT(k,v);
+% Add display rows only. Never feed an alternate form back to the solver.
+if exist('Math3ExamForm','file')~=2,return;end
+w=sym('w','real');
+switch k
+    case {1,4,12}
+        label='F(\omega)';
+    case 11
+        [r.answer,r.working]=Math3ExamForm(r.answer,r.working,'|F(\omega)|^2',r.density,w,@tx);
+        label='F(\omega)';
+    case 5
+        if r.generic,return;end
+        label='G(\omega)';
+    case 7
+        label='H(\omega)';
+    case 8
+        if ~isequal(r.rules,{'Linearity by intervals'}),return;end
+        label='F(\omega)';
+    case 13
+        [r.answer,r.working]=Math3ExamForm(r.answer,r.working,'G(s)',r.result.G,sym('s'),@tx);
+        if r.result.exists
+            [r.answer,r.working]=Math3ExamForm(r.answer,r.working,'F(\omega)',r.result.F,w,@tx);
+        end
+        return
+    otherwise
+        return
+end
+[r.answer,r.working]=Math3ExamForm(r.answer,r.working,label,r.F,w,@tx);
+end
+
+function r=solveReportFT(k,v)
 counts=[3 4 4 3 4 4 4 3 2 4 4 4 3];
 if ~isnumeric(k) || ~isscalar(k) || ~ismember(k,1:numel(counts)) || ~iscell(v) || isempty(v) || numel(v)>counts(k)
     error('FT:Fields','Choose a task and supply its fields in order.');
@@ -260,7 +291,28 @@ r.status='Calculated';
 r.graphs={'Real part','Imaginary part','Magnitude','Phase'};
 rows=[];Fname='F(\omega)';
 if k==1
-    [rows,F,dc,work,preview]=integrateFT(v{1},t,w);
+    [inputRows,preview]=ordinaryPiecesFT(v{1},t,w);
+    if any(arrayfun(@(u)~zeroFT(imag(u.f)),inputRows))
+        error('FT:Real','Transform by intervals expects real signals. For a complex signal use Linearity with time pieces.');
+    end
+    [F,work,dc,rows]=ordinarySpectrumFT(inputRows,t,w);
+    % A sum can generate several integration terms on a single interval.
+    % The time graph must plot the original sum only once.
+    if ~isempty(rows)
+        plotRows=rows([]);
+        for u=inputRows
+            if zeroFT(u.f),continue;end
+            which=find(arrayfun(@(x)isequal(x.lo,u.lo) && isequal(x.hi,u.hi),rows));
+            if isempty(which),continue;end
+            item=rows(which(1));item.f=u.f;
+            if numel(which)>1,item.b=min(abs([rows(which).b]));end
+            plotRows(end+1)=item; %#ok<AGROW>
+        end
+        rows=plotRows;
+    end
+    if isempty(rows)
+        rows=struct('lo',sym(-Inf),'hi',sym(Inf),'f',sym(0),'b',sym(0));
+    end
     if isinf(double(W))
         preview{end+1}='!Full inverse over all angular frequencies.';
     else
@@ -285,7 +337,14 @@ if k==1
     end
     invWork{end+1}=invNote;
 elseif k==4
-    [F,dc,work,preview]=linearFT(v{1},t,w);
+    if timeRowsFT(v{1})
+        [inputRows,preview]=ordinaryPiecesFT(v{1},t,w);
+        [F,work,dc]=ordinarySpectrumFT(inputRows,t,w);
+        work=[{'#Linearity','\mathcal{F}\{\sum_k f_k(t)\}=\sum_k F_k(\omega)',...
+            '!Extend each piece by zero outside its interval, transform each piece and add.'} work];
+    else
+        [F,dc,work,preview]=linearFT(v{1},t,w);
+    end
     preview{end+1}=['|\omega|\leq ' tx(W) '\ \mathrm{rad/s}\quad\mathrm{(plot)}'];
     targets={F};labels={'F'};
     r.answer={['F(\omega)=' tx(F)],['F(0)=' tx(dc)]};
@@ -344,38 +403,16 @@ data=struct('k',k,'F',F,'W',W,'dc',dc,'rows',{rows},'zeroStep',r.zeroStep);
 r.plot=@(ax,n,scale)drawFT(ax,n,scale,data);
 end
 
-function [rows,F,dc,work,preview]=integrateFT(body,t,w)
-parsed=isstruct(body);
-if parsed
-    N=numel(body);
-else
-    pieces=regexp(body,'[;\r\n]+','split');
-    pieces=pieces(~cellfun(@(x)isempty(strtrim(x)),pieces));
-    N=numel(pieces);
-    if N<1 || N>16,error('FT:Rows','Give 1 to 16 intervals, one formula | lower | upper per line.');end
-end
+function [rows,F,dc,work]=integrateFT(body,t,w)
+% Receive disjoint time pieces or the individual terms of their sums.
+N=numel(body);
 rows=repmat(struct('lo',[],'hi',[],'f',[],'b',[]),1,N);
-preview={'#What MATLAB read'};
 work={'#Definition and support','F(\omega)=\int_{-\infty}^{\infty}f(t)e^{-j\omega t}\,dt',...
     '!Split the integral wherever the formula changes. Zero outside the entered intervals adds nothing.'};
 terms=sym(zeros(1,N));areas=terms;
 for n=1:N
     ix=num2str(n);tag=['Row ' ix];
-    if parsed
-        f=body(n).f;lo=body(n).lo;hi=body(n).hi;
-    else
-        p=strsplit(pieces{n},'|','CollapseDelimiters',false);
-        if numel(p)~=3,error('FT:Row','%s needs three entries. Use formula | lower | upper.',tag);end
-        f=readFT(p{1},'t',[tag ' signal']);
-        lo=readFT(p{2},'bound',[tag ' lower bound']);
-        hi=readFT(p{3},'bound',[tag ' upper bound']);
-        if ~isAlways(lo<hi,'Unknown','false')
-            error('FT:Order','%s needs lower < upper for all parameter values. Check the bounds.',tag);
-        end
-        if n>1 && ~isAlways(rows(n-1).hi<=lo,'Unknown','false')
-            error('FT:Overlap','%s overlaps an earlier row or its order is unclear. Sort by start time.',tag);
-        end
-    end
+    f=body(n).f;lo=body(n).lo;hi=body(n).hi;
     [P,b]=decomposeFT(f,t,tag);
     rows(n)=struct('lo',lo,'hi',hi,'f',f,'b',b);
     left=isequal(lo,sym(-Inf));right=isequal(hi,sym(Inf));
@@ -383,7 +420,6 @@ for n=1:N
             (right && ~isAlways(real(b)<0,'Unknown','false')))
         error('FT:Decay','%s must decay at its infinite end. Check the exponential sign or use finite limits.',tag);
     end
-    preview{end+1}=['f_{' ix '}(t)=' tx(f) ',\quad ' tx(lo) '<t<' tx(hi)]; %#ok<AGROW>
     q=b-1i*w;
     B=P/q-diff(P,t)/q^2+diff(P,t,2)/q^3;
     U=exp(q*t)*B;
@@ -412,7 +448,6 @@ for n=1:N
     work=[work block {[symbol '=\left(' tx(high) '\right)-\left(' tx(low) '\right)'],...
         [symbol '=' tx(terms(n))]}]; %#ok<AGROW>
 end
-preview{end+1}='!Zero elsewhere. Endpoint values do not change the integral.';
 dc=simplify(sum(areas));
 F=sum(terms);
 if N<=3,F=simplify(F,'Steps',25);end
@@ -1190,7 +1225,30 @@ if generic
     if ~isempty(guess),error('FT:Generic','For comparison, supply an explicit base spectrum in w.');end
     r.checks{end+1}='!General pair. Use an explicit base spectrum for plots or comparison.';
 else
-    [status,extra,proposed]=compareFT({target},{label},{guess},arg);
+    if k==6 && timeRowsFT(guess)
+        [rows,pv]=ordinaryPiecesFT(regexprep(guess,'^\s*g\s*\(\s*t\s*\)\s*=\s*',''),t,w);
+        proposed=[{'#Your g(t) (optional)'} pv(2:end)];
+        % Compare on every open interval of the two signals. A valid
+        % inverse can choose different values at isolated endpoints.
+        delta=struct('lo',sym(-Inf),'hi',sym(Inf),'f',gatedPiecesFT(rows,t)-target,...
+            'lc',false,'rc',false,'other',false);
+        [~,pieces]=classPartitionFT(delta,t);
+        status='Correct';
+        for u=pieces
+            z=simplify(u.f,'Steps',20);
+            if zeroFT(z),continue;end
+            status='Inconclusive';
+            if isAlways(z~=0,'Unknown','false'),status='Incorrect';break;end
+            for h=1:3
+                val=subs(z,t,classInsideFT(u.lo,u.hi,h));
+                if isAlways(val~=0,'Unknown','false'),status='Incorrect';break;end
+            end
+            if strcmp(status,'Incorrect'),break;end
+        end
+        extra={['#Your g(t) / ' status],'!Compared interval by interval. Isolated endpoint choices do not affect the transform.'};
+    else
+        [status,extra,proposed]=compareFT({target},{label},{guess},arg);
+    end
     if ~isempty(status),r.status=status;end
     r.preview=[r.preview proposed];r.checks=[extra r.checks];
     try
@@ -1230,12 +1288,18 @@ function r=applyRulesFT(v,t,w)
 % Apply each operation to the result of its predecessor, in input order.
 spec=regexprep(v{1},'^\s*(f\s*\(\s*t\s*\)|F\s*\(\s*w\s*\))\s*=\s*','');
 spec=strrep(spec,char(8722),'-');
-fromTime=~contains(spec,'|') && ~isempty(regexp(spec,'\<t\>','once'));
+byPiece=timeRowsFT(spec);
+fromTime=~byPiece && ~contains(spec,'|') && ~isempty(regexp(spec,'\<t\>','once'));
 fromSign=fromTime && ~isempty(regexp(spec,'\<sign\s*\([^)]*\<t\>','once'));
 if fromTime && ~fromSign,spec=identifyBaseFT(spec,t,w);end
 named=contains(spec,'|');r.generic=strcmpi(spec,'F') || strcmpi(spec,'F(w)');
 r.preview={'#What MATLAB read'};work={'#Starting pair'};f=[];
-if fromSign
+if byPiece
+    [rows,r.preview]=ordinaryPiecesFT(spec,t,w);
+    [F,derived]=ordinarySpectrumFT(rows,t,w);
+    f=gatedPiecesFT(rows,t);
+    work=[derived work {'!The pieces give the starting pair. Endpoint values use the Fourier midpoint convention.'}];
+elseif fromSign
     % Use the same distribution pair and shift convention as Generalized transforms.
     try
         terms=generalTermsFT(spec,t);
@@ -1972,6 +2036,33 @@ W=readFT(v{2},'number','Plot limit');
 if ~isempty(symvar(W)) || ~isAlways(W>0,'Unknown','false') || ~isfinite(double(W))
     error('FT:Width','Plot limit must be a positive finite number in rad/s.');
 end
+if timeRowsFT(v{1})
+    [rows,preview]=ordinaryPiecesFT(v{1},t,w);
+    enduring=rows(arrayfun(@(u)(isequal(u.lo,sym(-Inf)) || isequal(u.hi,sym(Inf))) && ~zeroFT(u.f),rows));
+    if ~isempty(enduring) && all(arrayfun(@(u)~has(u.f,t),rows))
+        % Only constant pieces: combine step pairs, retaining their PVs
+        % and any spectral line. No implicit multiplication of impulses.
+        signal=gatedPiecesFT(rows,t);
+        v{1}=char(expand(signal));
+        r=generalReportFT(v,t,w);
+        r.preview=[preview {'#Equivalent step signal'} r.preview(2:end)];return
+    end
+    [F,work,dc]=ordinarySpectrumFT(rows,t,w);
+    [R,I]=cartFT(F);
+    empty=sym(zeros(0,2));signal=gatedPiecesFT(rows,t);
+    g=struct('f',signal,'time',empty,'reg',F,'lines',empty,...
+        'jumps',[rows(1:end-1).hi],'poles',sym([]),'W',double(W),'t',t,'w',w);
+    r.signal=signal;r.rules={'Linearity by intervals'};r.F=F;r.reg=F;r.lines=empty;r.time=empty;
+    r.W=W;r.re=R;r.im=I;r.dc=dc;
+    r.answer={['F(\omega)=' genTexFT(F)],['F(0)=' tx(dc)]};
+    r.working=[{'#Ordinary pieces','!Each interval has a convergent integral. Add its spectrum without impulse terms.'} work];
+    [status,verdict,guess]=compareFT({F},{'F'},v(3),w);
+    if isempty(status),status='Calculated';end
+    r.status=status;r.preview=[preview {['|\omega|\leq ' tx(W) '\ \mathrm{rad/s}\quad\mathrm{(plot)}']} guess];
+    r.checks=[verdict parityChecks(8,R,I,w,dc) {'!Finite absolute area. No generalized impulse terms are needed.'}];
+    r.graphs={'Signal','Real spectrum','Imaginary spectrum'};
+    r.plot=@(ax,page,scale)drawGeneralFT(ax,page,scale,g);return
+end
 items=generalTermsFT(v{1},t);
 n=numel(items);empty=sym(zeros(0,2));
 g=struct('f',sym(0),'time',empty,'reg',sym(0),'lines',empty,...
@@ -2638,7 +2729,7 @@ for n=1:numel(lines)
     lo=sym(-Inf);hi=sym(Inf);lc=false;rc=false;other=false;
     if contains(line,'|')
         fields=strsplit(line,'|','CollapseDelimiters',false);
-        if numel(fields)~=3,error('FT:Class','%s. Use formula | lower | upper.',label);end
+        if numel(fields)~=3,error('FT:Class','%s. Use t+2, -2 <= t < 1 or t+2 | -2 | 1.',label);end
         body=fields{1};lo=readFT(fields{2},'bound',[label ' lower']);
         hi=readFT(fields{3},'bound',[label ' upper']);lc=~isequal(lo,sym(-Inf));
         if classOrderFT(lo,hi)>=0,error('FT:Class','%s. Lower bound must be smaller than upper bound.',label);end
@@ -2696,14 +2787,17 @@ end
 
 function [lo,hi,lc,rc]=classBoundsFT(cond,label)
 lo=sym(-Inf);hi=sym(Inf);lc=false;rc=false;
-bad='%s. Use t < 0, t >= 2, t = 0 or -1 <= t < 3.';
+bad='%s. Use t < 0, t >= 2, t = 0, -1 <= t < 3 or abs(t) <= 1.';
 c=regexp(strtrim(cond),'^abs\s*\(\s*t\s*\)\s*(<=|<)\s*(.+)$','tokens','once');
 if ~isempty(c),cond=['-(' c{2} ')' c{1} 't' c{1} c{2}];end
 cond=regexprep(strtrim(cond),'\s+(?:and|AND)\s+','&');
 pieces=regexp(cond,'&&?','split');
 for k=1:numel(pieces)
     part=strtrim(pieces{k});
-    if startsWith(part,'(') && endsWith(part,')') && contains(part,'t'),part=part(2:end-1);end
+    if startsWith(part,'(') && endsWith(part,')') && contains(part,'t')
+        depth=cumsum((part=='(')-(part==')'));
+        if all(depth(1:end-1)>0),part=part(2:end-1);end
+    end
     [ops,sides]=regexp(part,'<=|>=|==|=|<|>','match','split');
     sides=strtrim(sides);
     if isempty(ops) || numel(ops)>2,error('FT:Class',bad,label);end
@@ -2743,7 +2837,8 @@ end
 
 function [edges,rows,points]=classPartitionFT(defs,t)
 % Every boundary and its reflection must cut both sides of the comparison.
-cuts=sym(0);knots=cell(1,numel(defs));
+mirror=nargout>2;
+cuts=sym([]);knots=cell(1,numel(defs));
 for n=1:numel(defs)
     f=defs(n).f;cuts=[cuts defs(n).lo defs(n).hi]; %#ok<AGROW>
     nodes=struct('x',{},'arg',{},'kind',{});
@@ -2763,9 +2858,12 @@ for n=1:numel(defs)
     end
     knots{n}=nodes;
 end
-pos=sym([0 Inf]);
+% Only symmetry needs reflected cuts. A translated interval [d,d+1)
+% can be integrated without knowing the sign of its endpoints.
+if mirror,pos=sym([0 Inf]);else,pos=sym([-Inf Inf]);end
 for n=1:numel(cuts)
-    q=abs(cuts(n));
+    q=cuts(n);
+    if mirror,q=abs(q);end
     if any(arrayfun(@(k)isequal(q,pos(k)),1:numel(pos))),continue;end
     for m=2:numel(pos)
         d=classOrderFT(q,pos(m));
@@ -2773,7 +2871,7 @@ for n=1:numel(cuts)
         if d==0,break;end
     end
 end
-edges=[-fliplr(pos(2:end)) pos];
+if mirror,edges=[-fliplr(pos(2:end)) pos];else,edges=pos;end
 if numel(edges)>69,error('FT:Class','Use fewer breakpoints in one signal.');end
 rows=struct('lo',{},'hi',{},'lc',{},'rc',{},'f',{});
 for n=1:numel(edges)-1
@@ -2793,6 +2891,7 @@ for n=1:numel(edges)-1
     end
     rows(n)=struct('lo',a,'hi',b,'lc',false,'rc',false,'f',x);
 end
+if ~mirror,return;end
 points=rows([]);
 for n=2:numel(edges)-1
     a=edges(n);x=selectAt(a);
@@ -2825,7 +2924,8 @@ end
 end
 
 function v=classInsideFT(lo,hi,n)
-if isequal(lo,sym(-Inf)),v=hi-1/sym(n);
+if isequal(lo,sym(-Inf)) && isequal(hi,sym(Inf)),v=sym(0);
+elseif isequal(lo,sym(-Inf)),v=hi-1/sym(n);
 elseif isequal(hi,sym(Inf)),v=lo+1/sym(n);
 else,v=(lo*n+hi)/(n+1);
 end
@@ -3100,6 +3200,29 @@ hold(ax,'off');
 end
 
 
+function yes=timeRowsFT(raw)
+% A single bar may supply a known f(t) | F(w) pair. Named shape rows
+% (scale | right | rate, etc.) keep their original, additive meaning.
+raw=regexprep(raw,'\|\s*t\s*\|','abs(t)');
+yes=~isempty(regexp(raw,'[<>≤≥]|(?:^|\W)piecewise\s*\(|[,:\x09]\s*(?:otherwise|else|t\s*=)|\<t\s*==','once'));
+if ~yes && nnz(raw=='|')>=2
+    yes=isempty(regexpi(raw,'\|\s*(right|left|both|box)\s*\|','once'));
+end
+end
+
+function f=gatedPiecesFT(rows,t)
+% Interval endpoints do not affect a continuous FT. Use midpoint gates
+% for the inverse and for a reflected duality result.
+f=sym(0);
+for u=rows
+    if zeroFT(u.f),continue;end
+    on=sym(1);off=sym(0);
+    if ~isequal(u.lo,sym(-Inf)),on=heaviside(t-u.lo);end
+    if ~isequal(u.hi,sym(Inf)),off=heaviside(t-u.hi);end
+    f=f+u.f*(on-off);
+end
+end
+
 function [rows,preview]=ordinaryPiecesFT(raw,t,w)
 % FT4 owns the time grammar and breakpoint conventions. Isolated values
 % have zero measure. Retain the entered endpoint convention in the preview.
@@ -3131,7 +3254,7 @@ if any(~ismember(vars,t))
 end
 end
 
-function [F,steps,dc]=ordinarySpectrumFT(rows,t,w)
+function [F,steps,dc,integrated]=ordinarySpectrumFT(rows,t,w)
 % Split sums and tones only after reducing steps, absolute values and signs.
 pieces=rows([]);split=false;
 for u=rows
@@ -3147,8 +3270,8 @@ for u=rows
         pieces(end+1)=u; %#ok<AGROW>
     end
 end
-if isempty(pieces),F=sym(0);dc=F;steps={'#Zero almost everywhere','F(\omega)=0'};return;end
-[~,F,dc,steps]=integrateFT(pieces,t,w);
+if isempty(pieces),integrated=[];F=sym(0);dc=F;steps={'#Zero almost everywhere','F(\omega)=0'};return;end
+[integrated,F,dc,steps]=integrateFT(pieces,t,w);
 if split
     steps=[{'#Linearity and Euler expansion','!Transform each summand on its own interval and add the spectra. A repeated interval contributes once per term.',...
         '\cos x=(e^{jx}+e^{-jx})/2,\quad \sin x=(e^{jx}-e^{-jx})/(2j)'} steps];
@@ -3224,7 +3347,7 @@ function s=energyFormFT()
 s.lecture='FT5';
 s.labels={'Signal f(t) or pieces','Period in s (optional)','Your E (optional)','Your P (optional)'};
 s.heights=[82 36 38 38];s.pairs=3;
-s.hint=['Type a formula or one formula, condition per line. Zero elsewhere. ' ...
+s.hint=['Type a formula or pieces. Zero elsewhere. ' ...
     'Leave the period blank for the symmetric limit. A preset resets all boxes.'];
 s.note=['Give a period only for a repeating formula on the whole line. ' ...
     'Use Inf for infinity in a check. No impulses.'];
@@ -3376,7 +3499,7 @@ s.note=['For constant spectra write F(w)=... . Time pieces may use quadratic pol
     'Use only finite-energy signals. Plot range does not limit the integral.'];
 s.presets={'Parseval · decaying signal','Parseval · complex pulse','Energy density · given F(w)','Parseval · two tails'};
 s.examples={{'2*exp(-3*t)*H(t)','12','',''},{'2+j, -2 <= t < 3','8','',''},...
-    {'F(w)=3/(4-j*w)','15','',''},{'piecewise(t<0,exp(2*t),2*exp(-3*t))','12','',''}};
+    {'F(w)=3/(4-j*w)','15','',''},{sprintf('exp(2*t), t < 0\n2*exp(-3*t), t >= 0'),'12','',''}};
 s.demo=s.examples{1};
 end
 
@@ -3522,7 +3645,7 @@ s.examples={{'exp(-2*t)*H(t)','3*exp(4*t)*H(-t)',ops{1},''},...
     {'2, -2 <= t < 3','j, 1 <= t < 4',ops{2},''},...
     {'4/(3+j*w)','5/(2-j*w)',ops{3},''}};
 s.demo=s.examples{1};
-s.note=['Use a formula or one formula, condition per line. Zero elsewhere. ' ...
+s.note=['Unlisted times are zero. ' ...
     'Use * inside a formula for ordinary multiplication. No impulses.'];
 end
 

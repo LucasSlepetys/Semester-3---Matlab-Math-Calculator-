@@ -1545,7 +1545,8 @@ f.lecture='LT7';
 f.labels={'G(s) or ODE at rest','Input u(t)   /   blank for impulse','My h(t) or output   /   optional'};
 f.heights=[85 52 56];
 f.hint='Enter a transfer or one equation per line, e.g. y''+4*y=2*u(t). All initial values at 0 minus are zero.';
-f.note='Numeric, order up to 4. Blank input finds h, including delta(t). For strictly proper G, give a time formula (1 for step) to check the output instead. Seconds.';
+f.note=['Numeric, order up to 4. Blank input finds h. For strictly proper G use a formula (1 for step) ' ...
+    'or one piece per line, e.g. t+2 | 0 | 1 or t+2, 0 <= t < 1. Also abs(t) <= 1. Only t >= 0. Gaps are zero.'];
 f.demo={'2*y''+7*y=3*u(t)','',''};
 f.presets={'Impulse from equation','Response to input','Direct path'};
 f.examples={f.demo,{'3/((s+2)^2+9)','exp(-t)',''},{'(s+7)/(s+4)','',''}};
@@ -1621,6 +1622,9 @@ if given
     r.u=c.f;r.U=c.F;target=c.product;r.X=target;r.x=a;
     pre=[pre {['u(t)=' irTex(c.f) ',\qquad U(s)=' irTex(c.F)],...
         't\geq 0,\qquad 0\leq\tau\leq t'}];
+    for k=1:numel(c.readF)
+        pre{end+1}=strrep(c.readF{k},'f(t)=','u(t)='); %#ok<AGROW>
+    end
     ix=find(startsWith(c.preview,'#Switch times') | strcmp(c.preview,'#Your entry for comparison'),1);
     if ~isempty(ix),pre=[pre c.preview(ix:end)];end
     r.answer=[{'#Response to the entered input',['x(t)=' irTex(a)]} r.answer];
@@ -1637,7 +1641,7 @@ elseif ~isempty(own) && strlength(strip(string(own)))>0
     catch err
         error('Check the proposed impulse response. %s',err.message)
     end
-    pre=[pre {'#Your entry for comparison',[letter '_{\mathrm{you}}(t)=' irTex(m.input)]}];
+    pre=[pre {'#Your entry for comparison',[letter '_{\mathrm{you}}(t)=' irTex(m.input)]} m.preview(3:end)];
     residual=simplify(proposed-target);
     [r.comparison,reason]=judge(residual,proposed,target);
     r.checks=[{['#Your answer   /   ' r.comparison],['\mathcal{L}\{h_{\mathrm{you}}\}-G=' irTex(residual)],['!' reason]} r.checks];

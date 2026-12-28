@@ -12,6 +12,8 @@ function [a,steps,r]=DifferentialEquations(mode,varargin)
 % constant, real coefficients. [a b c] represents a*x''+b*x'+c*x=f(t).
 % Initial data are x(0-) or [x(0-) x'(0-)], before impulses at zero.
 % Piecewise rows are {start,formula}. Events add a signed area column.
+% For ordinary signals, a text input may instead use one interval per line:
+% 't+2 | 0 | 1' or 't+2, 0 <= t < 1'. Only t >= 0 is used. Gaps are zero.
 % A blank formula in events continues the previous ordinary formula.
 % Use one row per time, beginning at 0. Enter formulas in absolute t.
 % For a repeat, give the period T after event rows. Time resets on each
@@ -68,12 +70,12 @@ end
 function f=deForm(i)
 eq={'Equation with f(t) on the right','x(0-)','x''(0-)  order 2'};
 f.pairs=2;
-f.hint='First or second order. Use x'', x'''', * and ^. Enter values just before zero. Start rows at 0.';
-f.note='Use one line per interval. The last continues indefinitely. Time in seconds. Use H(t-2) for a step in your answer.';
+f.hint='First or second order. Enter initial values just before zero. For start, formula rows, start at 0 and continue the last piece indefinitely.';
+f.note='Use H(t-2) for a step in your answer.';
 switch i
     case 1
         f.lecture='LT2';
-        f.labels=[eq {'f(t)   /   start, formula','Check my x(t)   /   optional'}];
+        f.labels=[eq {'f(t)   /   intervals or start, formula','Check my x(t)   /   optional'}];
         f.heights=[52 40 40 100 58];
         f.demo={'x'' + 3*x = f(t)','1','',sprintf('0, 2\n2, 0'),''};
         f.presets={'LT2 Example 10','LT2 Example 11'};
@@ -86,26 +88,25 @@ switch i
         f.demo={'2x'''' + 4x'' + 10x = f(t)','0','0',sprintf('0, 0, 0\n1, 0, 3'),'',''};
         f.presets={'Impulse demo','Periodic demo'};
         f.examples={f.demo,{'x'' + 2x = f(t)','1','',sprintf('0, 2, 0\n1, 0, 0'),'3',''}};
-        f.note=['Signed area is zero for no impulse. A blank formula keeps the preceding one. ' ...
-            'With T, enter one cycle [0,T) in local time and check a time, value pair. Otherwise check x(t) using H(t-2). Time in seconds.'];
+        f.hint='Events start at 0. Use start, formula, signed area. A blank formula keeps the preceding one. With T, enter one cycle [0,T) and check time, value.';
+        f.note='Without impulses, interval rows are also accepted.';
     case 3
         f.lecture='LT4';
-        f.labels=[eq {'u(t)   /   start, formula','p   for u(t)','q   for Du(t)','Check my x(t)   /   optional'}];
+        f.labels=[eq {'u(t)   /   intervals or start, formula','p   for u(t)','q   for Du(t)','Check my x(t)   /   optional'}];
         f.heights=[52 40 40 84 40 40 56];
         f.demo={'x'''' + 5*x'' + 4*x = f(t)','1','0','0, exp(-3*t)','2','-1',''};
-        f.note=['f(t) = p u(t) + q Du(t). Enter smooth pieces of u only. Zero before t = 0. ' ...
-            'Time in seconds. Use H(t-2) for a step in your answer.'];
+        f.note='f(t) = p u(t) + q Du(t). Enter smooth pieces of u only.';
     case 4
         f.lecture='LT4';f.pairs=[];
-        f.labels={'u(t)   /   start, formula','Check my Du(t)   /   optional'};
+        f.labels={'u(t)   /   intervals or start, formula','Check my Du(t)   /   optional'};
         f.heights=[132 76];
         f.demo={sprintf('0, 2+t\n1, 3\n4, 0'),''};
-        f.hint='One smooth piece per line in the original t. Start at 0. Use * for products and exp(-t) for decay.';
-        f.note=['Zero before t = 0. Each new row replaces the previous piece. Time in seconds. ' ...
-            'Use H(t-2) and delta(t-2) in your answer.'];
+        f.hint='Use smooth pieces in the original t. For start, formula rows, start at 0 and continue the last piece indefinitely.';
+        f.note='Use H(t-2) and delta(t-2) in your answer.';
     otherwise
         error('Choose a displayed equation mode.')
 end
+f.note=[f.note ' Enter one piece per line, e.g. t+2 | 0 | 1 or t+2, 0 <= t < 1. Also abs(t) <= 1. Only t >= 0. Gaps are zero.'];
 end
 
 function report=deReport(i,v)
@@ -115,9 +116,9 @@ if i<=3
 end
 if i<=2
     if i==1
-        [~,work,s]=deOrdinary(v{1},ic,deRows(v{4},2),v{5});
+        [~,work,s]=deOrdinary(v{1},ic,v{4},v{5});
     else
-        [~,work,s]=deEvents(v{1},ic,deRows(v{4},3),v{5},v{6});
+        [~,work,s]=deEvents(v{1},ic,v{4},v{5},v{6});
     end
     report.answer={'#System response',s.answer};
     report.working=work(1:end-numel(s.checks));
@@ -134,13 +135,13 @@ if i<=2
     report.plot=@(ax,k,scale)dePlot(ax,s,k,scale);
 else
     if i==3
-        [~,~,s]=derivativeCore(deRows(v{4},2),v{1},ic,v(5:6),v{7});
+        [~,~,s]=derivativeCore(v{4},v{1},ic,v(5:6),v{7});
         report.answer=[{'#System response'} s.resultLines ...
             {'!Each branch starts at its right limit. See Working for the complete forcing.'}];
         report.graphs={'Input u(t)','Ordinary derivative','Impulse areas','Ordinary forcing','Forcing impulses','Response x(t)'};
         if s.ode.order==2,report.graphs{end+1}='Rate of change';end
     else
-        [~,~,s]=derivativeCore(deRows(v{1},2),[],[],[],v{2});
+        [~,~,s]=derivativeCore(v{1},[],[],[],v{2});
         report.answer=[{'#Generalized derivative',['Du(t)=' l4tex(s.D)]} s.resultLines ...
             {'!g gives the ordinary slopes. J lists the impulses by signed area.'}];
         report.graphs={'Input u(t)','Ordinary derivative','Impulse areas'};
@@ -156,7 +157,20 @@ if ~strcmp(s.comparison,'Unchecked')
 end
 end
 
-function rows=deRows(value,n)
+function [rows,shown]=deRows(value,n,T,tag)
+shown={};
+if ~(ischar(value) || (isstring(value)&&isscalar(value))),rows=value;return;end
+if deHasBounds(value)
+    if deBlank(T),T=[];else,T=deConstant(T,'period');end
+    if strcmp(tag,'u')
+        expr=@(v)l4expr(v,'input piece',1);
+    else
+        expr=@(v)deExpr(v,'input piece',{'t','pi','sqrt','sin','cos','sinh','cosh','exp'});
+    end
+    [rows,shown]=LaplaceTransform('@intervals',value,T,tag,@(v)deConstant(v,'bound'),expr);
+    if n==3,rows(:,3)={0};end
+    return
+end
 lines=regexp(char(value),'[\r\n;]+','split');
 rows=cell(0,n);
 for j=1:numel(lines)
@@ -171,8 +185,20 @@ end
 if isempty(rows),error('Enter at least one row starting at zero.');end
 end
 
+function yes=deHasBounds(raw)
+yes=(ischar(raw) || (isstring(raw)&&isscalar(raw))) && ...
+    any(ismember(char(raw),['|<>' char(8804) char(8805)]),'all');
+end
+
+function read=dePreview(read,shown)
+if ~isempty(shown)
+    read=[read(1) {'#Entered intervals'} shown {'#Equivalent right-limit model'} read(2:end)];
+end
+end
+
 function [x,steps,r]=deOrdinary(eq,initial,pieces,candidate)
 if nargin<4,candidate=[];end
+[pieces,shown]=deRows(pieces,2,[],'f');
 if ~iscell(pieces),pieces=num2cell(pieces);end
 if ~ismatrix(pieces) || size(pieces,2)~=2,error('Use two columns for start and formula.');end
 pieces(all(cellfun(@deBlank,pieces),2),:)=[];
@@ -181,13 +207,16 @@ for j=1:size(pieces,1)
 end
 events=[pieces num2cell(zeros(size(pieces,1),1))];
 [x,steps,r]=solveODE(eq,initial,events,[],true);
+r.preview=dePreview(r.preview,shown);
 [x,steps,r]=deCompare(x,steps,r,candidate);
 end
 
 function [x,steps,r]=deEvents(eq,initial,events,T,candidate)
 if nargin<4,T=[];end
 if nargin<5,candidate=[];end
+[events,shown]=deRows(events,3,T,'f');
 [x,steps,r]=solveODE(eq,initial,events,T,false);
+r.preview=dePreview(r.preview,shown);
 [x,steps,r]=deCompare(x,steps,r,candidate);
 end
 
@@ -1062,6 +1091,7 @@ if nargin<3,initial=[];end
 if nargin<4,weights=[];end
 if nargin<5,candidate=[];end
 system=~l4empty(eq);
+[pieces,shown]=deRows(pieces,2,[],'u');
 if ~iscell(pieces),pieces=num2cell(pieces);end
 if isempty(pieces) || ~ismatrix(pieces) || size(pieces,2)~=2
     error('Use two columns, start time and formula in t. Start at zero.')
@@ -1190,7 +1220,7 @@ if ~l4empty(candidate)
     if system,label='x(t)';else,label='Du(t)';end
     read=[read {'#Your entry for comparison',[label '=' l4tex(mine)]}];
 end
-info.preview=read;
+info.preview=dePreview(read,shown);
 info.resultLines=res;info.steps=steps;info.checks=checks;
 steps=[steps checks];
 end
@@ -1249,7 +1279,11 @@ function [status,why,v]=l4compare(candidate,a,g,j,t)
 % open interval. A numerical sample never establishes equivalence.
 status='Inconclusive';
 why='Try a sum of ordinary terms, H(t-a) and delta(t-a) with explicit products.';
-v=l4expr(candidate,'answer',2);
+if deHasBounds(candidate)
+    [~,~,v]=LaplaceTransform('@intervals',candidate,[],'x',@(b)deConstant(b,'bound'),@(z)l4expr(z,'answer',1));
+else
+    v=l4expr(candidate,'answer',2);
+end
 if isempty(which('LaplaceTransform'))
     why='Put LaplaceTransform.m in this folder to compare your answer.';return
 end
