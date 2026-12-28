@@ -30,7 +30,13 @@ function [a,steps,r]=FourierTransform(mode,varargin)
 % [F,steps,r]=FourierTransform('convolution','exp(-2*t)*H(t)','exp(4*t)*H(-t)')
 % [a,steps,r]=FourierTransform('roc','1/(s+3)','Right-sided G(s)')
 % a.lower, a.upper are open boundaries. a.exists tests absolute convergence.
-% Modes 1 to 13 also accepted. Use w in rad/s, j or i, sinc(x)=sin(x)/x.
+% [a,steps,r]=FourierTransform('impulseft',"y''+4*y'+8*y=u",'')
+% [a,steps,r]=FourierTransform('response','3/(s+3)','2*cos(5*t)','As given',15)
+% For a causal model at rest a.G is the reduced LT. a.F is its frequency
+% response when a.exists. impulseft adds h and direct. response adds
+% magnitude, phase and optional a.input (output y or spectrum Y).
+% Uses SystemAnalysis.m and LaplaceTransform.m in this same folder.
+% Modes 1 to 15 also accepted. Use w in rad/s, j or i, sinc(x)=sin(x)/x.
 % One time piece per line: t+2, -2 <= t < 1  or  1-abs(t), abs(t) <= 1.
 % Legacy formula | lower | upper means lower <= t < upper. Semicolons also work.
 % All intervals are zero outside. Endpoint conventions do not affect F.
@@ -43,7 +49,8 @@ function [a,steps,r]=FourierTransform(mode,varargin)
 a=[];steps={};r=[];
 if nargin==0,Math3('FT',@FourierTransform);return;end
 names={'Transform by intervals','Cartesian spectrum','Polar spectrum','Linearity','Apply properties','Inverse by shifts','ODE by differentiation','Generalized transforms','Signal classification',...
-    'Energy and power','Parseval and energy density','Convolution and product','ROC and FT existence'};
+    'Energy and power','Parseval and energy density','Convolution and product','ROC and FT existence',...
+    'FT of impulse response','Frequency response'};
 if ischar(mode) || (isstring(mode) && isscalar(mode))
     switch lower(strtrim(char(mode)))
         case '@modes',a=names;return
@@ -62,6 +69,8 @@ if ischar(mode) || (isstring(mode) && isscalar(mode))
         case {'parseval','density','parseval and energy density'},mode=11;
         case {'convolution','convolution and product'},mode=12;
         case {'roc','roc and ft existence'},mode=13;
+        case {'impulseft','ft of impulse response'},mode=14;
+        case {'response','frequency response'},mode=15;
         otherwise,error('FT:Task','Choose a task from FourierTransform(''@modes'').');
     end
 end
@@ -76,7 +85,7 @@ switch mode
     case 3,a=[r.magnitude r.phase];
     case 6,a=r.g;
     case 9,a=r.classification;
-    case {10,13},a=r.result;
+    case {10,13,14,15},a=r.result;
     case 11,a=r.density;
     otherwise,a=r.F;
 end
@@ -171,8 +180,9 @@ switch k
         s.lecture='FT3';
         s.labels={'Full equation in y and u','u list (blank for equations)','Plot to +/- (rad/s)','Your H(w)  (optional)'};
         s.heights=[62 35 36 48];
-        s.hint=['Type the equation in the first box and leave the next one blank. ' ...
-            'Write y'' for the first derivative and y'''' for the second. Skip missing terms.'];
+        s.hint=['Use the Fourier differentiation rule here. Transforms are assumed to exist. ' ...
+            'To check existence or stability, choose FT of impulse response.' newline ...
+            'Enter the ODE in box 1. Leave box 2 blank. Use y'' and y''''. Skip missing terms.'];
         s.demo={'2y''(t) + 7y(t) = 3u(t)','','12',''};
         s.presets={'First order, find H(w)?','Missing term, find H(w)?','Both y and u differentiated?','Third order, find H(w)?'};
         s.examples={s.demo,{'2y'''' + 7y = 3u','','8',''},...
@@ -216,9 +226,10 @@ switch k
     case 11,s=parsevalFormFT();
     case 12,s=convFormFT();
     case 13,s=rocFormFT();
-    otherwise,error('FT:Task','Choose task 1 to 13.');
+    case {14,15},s=systemFormFT(k);
+    otherwise,error('FT:Task','Choose task 1 to 15.');
 end
-if ismember(k,[1 4 5 6 8:13])
+if ismember(k,[1 4 5 6 8:13 15])
     % One common, visible convention for every time-piece field.
     s.hint=sprintf('%s\nOne piece per line: t+2, -2 <= t < 1\nAlso: 1-abs(t), abs(t) <= 1\nOr: t+2 | -2 | 1  (same as first row)',s.hint);
 end
@@ -243,10 +254,11 @@ switch k
     case 8
         if ~isequal(r.rules,{'Linearity by intervals'}),return;end
         label='F(\omega)';
-    case 13
+    case {13,14,15}
         [r.answer,r.working]=Math3ExamForm(r.answer,r.working,'G(s)',r.result.G,sym('s'),@tx);
+        responseLabel='F(\omega)';if k>=14,responseLabel='G(j\omega)';end
         if r.result.exists
-            [r.answer,r.working]=Math3ExamForm(r.answer,r.working,'F(\omega)',r.result.F,w,@tx);
+            [r.answer,r.working]=Math3ExamForm(r.answer,r.working,responseLabel,r.result.F,w,@tx);
         end
         return
     otherwise
@@ -256,7 +268,7 @@ end
 end
 
 function r=solveReportFT(k,v)
-counts=[3 4 4 3 4 4 4 3 2 4 4 4 3];
+counts=[3 4 4 3 4 4 4 3 2 4 4 4 3 2 4];
 if ~isnumeric(k) || ~isscalar(k) || ~ismember(k,1:numel(counts)) || ~iscell(v) || isempty(v) || numel(v)>counts(k)
     error('FT:Fields','Choose a task and supply its fields in order.');
 end
@@ -269,6 +281,7 @@ for n=1:numel(v)
     v{n}=strtrim(v{n});
 end
 t=sym('t','real');w=sym('w','real');
+if k>=14,r=systemReportFT(k,v,t,w);return;end
 if k==13,r=rocReportFT(v,t,w);return;end
 if k==12,r=convReportFT(v,t,w);return;end
 if k==11,r=parsevalReportFT(v,t,w);return;end
@@ -3926,4 +3939,435 @@ end
 if ~isempty(vars),label=[label '   /   parameters = 1'];end
 xlim(ax,[-L L]);ylim(ax,[-H H]);xlabel(ax,'\sigma (1/s)');ylabel(ax,'\omega (rad/s)');
 title(ax,label,'Color',ink);hold(ax,'off');
+end
+
+function spec=systemFormFT(k)
+spec.lecture='FT6';
+if k==14
+    spec.labels={'G(s) or ODE at rest','Your G(jw) in w (optional)'};
+    spec.heights=[72 60];
+    spec.hint=['For a causal system, check the ROC, stability and FT existence, or find h(t) and its FT by definition. ' ...
+        'For the Fourier differentiation rule, choose ODE by differentiation.' newline ...
+        'A preset replaces both boxes.'];
+    spec.note=['Enter a proper rational transfer in s or an equation such as 2*y''+3*y=u. ' ...
+        'Use real numbers, explicit products and order up to 4. In your answer type j*w.'];
+    spec.presets={'Impulse FT · ODE at rest','Definition · damped oscillation','ROC · axis poles','Impulse · direct path'};
+    spec.examples={{'2*y''+7*y=3*u',''},{'(s+5)/(s^2+4*s+13)',''},...
+        {'1/(s^2+16)',''},{'2*s/(s+3)',''}};
+else
+    spec.labels={'G(s) or ODE at rest','Input u(t) or U(w) (optional)','System transformation','Plot to +/- (rad/s)'};
+    spec.heights=[51 67 34 36];
+    spec.hint='Leave input blank for gain and phase. A preset resets all fields.';
+    spec.choices={[],[],{'As given','Replace s by 1/s'},[]};
+    spec.note=['Causal proper rational model. Use numbers or T = RC > 0 for a first-order filter alone. ' ...
+        'Try a single tone, time pieces or an ordinary spectrum in w.'];
+    spec.presets={'Gain and phase · filter','Steady state · sinusoid','Modulation · finite pulse',...
+        'Filtering · given spectrum','Substitution · reciprocal s'};
+    spec.examples={{'1/(1+T*s)','','As given','8'},...
+        {'4/(s+4)','3*cos(6*t+pi/5)','As given','16'},...
+        {'2/(s+2)','1+cos(4*t), abs(t) <= 2','As given','12'},...
+        {'5/(s+5)','U(w)=2*sinc(2*w)','As given','14'},...
+        {'3/(s+3)','','Replace s by 1/s','4'}};
+end
+spec.demo=spec.examples{1};
+end
+
+function r=systemReportFT(k,v,t,w)
+% FT6 models are explicitly causal and at rest. The bilateral ROC task
+% remains independent and still accepts left- and two-sided signals.
+raw=regexprep(v{1},'^\s*G\s*\(\s*s\s*\)\s*=\s*','');
+if isempty(raw),error('FT:System','Enter G(s) or an ODE at rest.');end
+s=sym('s');ir=[];W=sym(10);flipS=false;symbolic=false;
+prefix={};given={};
+if k==15
+    if isempty(v{3}),v{3}='As given';end
+    spec=systemFormFT(k);
+    if ~ismember(v{3},spec.choices{3}),error('FT:System','Choose As given or Replace s by 1/s.');end
+    flipS=strcmp(v{3},spec.choices{3}{2});
+    if ~isempty(v{4})
+        W=readFT(v{4},'w','Plot limit');
+        if ~isempty(symvar(W)) || ~isreal(double(W)) || ~isfinite(double(W)) || double(W)<=0
+            error('FT:Range','Use a finite positive plot limit in rad/s.');
+        end
+    end
+    symbolic=~isempty(regexp(raw,'\<T\>|\<R\s*\*\s*C\>|\<C\s*\*\s*R\>','once'));
+end
+ode=contains(raw,'=');
+if symbolic || flipS
+    if ode
+        if symbolic,error('FT:System','Use numerical coefficients for an ODE.');end
+        [original,prefix,equation]=SystemAnalysis('ode',raw);
+        given=equation.preview(2:end);
+    else
+        if ~isempty(regexp(raw,'\<[wt]\>','once')),error('FT:System','Use s in the transfer function.');end
+        text=regexprep(raw,'\<R\s*\*\s*C\>|\<C\s*\*\s*R\>','T');
+        original=subs(readFT(regexprep(text,'\<s\>','w'),'w','Transfer function'),w,s);
+    end
+    if flipS
+        given=[given {['G_{\mathrm{old}}(s)=' tx(original)],'!Replace s by its reciprocal in the original transfer.'}];
+        swapped=subs(original,s,1/s);
+        original=simplifyFraction(swapped);
+        prefix=[reshape(prefix,1,[]) {'#Reciprocal substitution',...
+            '!Substitute in the entire expression. Clear negative powers, then check the new poles.',...
+            given{end-1},['G_{\mathrm{new}}(s)=G_{\mathrm{old}}(1/s)=' tx(swapped)],...
+            ['G_{\mathrm{new}}(s)=' tx(original)]}];
+    end
+    raw=char(original);ode=false;
+end
+if symbolic
+    if ~isempty(v{2}),error('FT:System','Set T to a number to analyse an input.');end
+    G=simplifyFraction(original);[N,Q]=numden(G);
+    if any(~ismember(string(symvar(G)),["s","T"])) || double(polynomialDegree(Q,s))~=1 || ...
+            double(polynomialDegree(N,s))>1
+        error('FT:System','For symbolic T use a real proper first-order G(s) with T as the only parameter.');
+    end
+    p=simplify(-subs(Q,s,0)/diff(Q,s));
+    if ~isAlways(p<0,'Unknown','false') || ~zeroFT(imag(subs(G,s,w)))
+        error('FT:System','Use numeric coefficients unless the real pole is strictly negative for all T > 0.');
+    end
+    D=limit(G,s,inf);stable=true;
+    sample='!T is a positive time constant in seconds. Graphs use T = 1 s.';
+    pre=[{'#What MATLAB read'} given {['G(s)=' tx(G)],sample}];
+    if ~flipS,pre{end+1}='!System as given.';end
+    work=[prefix {'#Pole of the causal model',[tx(Q) '=0'],['p=' tx(p)]}];
+    checks={'#Parameters',sample};
+elseif k==14
+    [~,inverse,ir]=SystemAnalysis('impulse',raw);
+    model=ir.sys;G=ir.G;D=ir.D;p=model.poles;stable=strcmp(model.bibo,'Stable');
+    pre=ir.preview;checks=ir.checks;
+    stop=find(strcmp(inverse,'#Impulse response'),1);
+    work=reshape(inverse(1:stop+1),1,[]);
+    % The unilateral inverse reports t>0. Restore its support explicitly
+    % before using the two-sided Fourier definition. Never gate a delta.
+    tail=subs(ir.regular,heaviside(t),sym(1));
+    h=ir.D*dirac(t)+tail*heaviside(t);
+    work{end}=['h(t)=' strrep(tx(h),'\mathrm{dirac}','\delta')];
+else
+    kind='transfer';if ode,kind='stabilityode';end
+    [~,base,model]=SystemAnalysis(kind,raw);
+    if model.order>4,error('FT:System','Use a reduced order up to four in Frequency response.');end
+    G=simplifyFraction(model.G);D=limit(G,s,inf);p=model.poles;stable=strcmp(model.bibo,'Stable');
+    pre=[{'#What MATLAB read'} given model.preview(2:end)];
+    if ode,pre{end+1}='!Zero initial conditions at 0 minus.';end
+    pre{end+1}=['!System transformation   /   ' v{3}];
+    ix=find(strcmp(base,'#Characteristic equation'),1);
+    work=[prefix reshape(base(1:ix-1),1,[])];checks=model.checks;
+end
+if ~symbolic
+    if ~model.verified
+        error('FT:System','Pole or stability checks inconclusive. Use a simpler factored model.');
+    end
+    ix=find(strcmp(model.steps,'#Poles   /   crosses'),1);
+    tail=find(strcmp(model.steps,'#Placement and transients')|strcmp(model.steps,'#Decision'),1);
+    work=[work model.steps(ix:tail-1)];
+end
+pre=[pre {'!Causal LTI at rest. Time in seconds and angular frequency in rad/s. Reduced input-output poles only.'}];
+if k==15,pre{end+1}=['|\omega|\leq ' tx(W) '\ \mathrm{rad/s}\quad\mathrm{(plot)}'];end
+if isempty(p)
+    lower=sym(-Inf);region='\mathrm{ROC}:\ s\in\mathbb C';
+else
+    if symbolic,id=1;else,[~,id]=max(real(double(p)));end
+    lower=simplify(real(p(id)));op='>';
+    if ~symbolic && model.approximate
+        pre{end+1}='!Higher-order roots may be approximate. The ROC boundary is always excluded.';
+    end
+    region=['\mathrm{ROC}:\ \sigma' op tx(lower)];
+end
+a=struct('G',G,'poles',p,'lower',lower,'exists',stable,'F',[],'D',D,'input',[]);
+answ={['G(s)=' tx(G)],region};
+if k==14
+    a.h=h;a.direct=[];answ{end+1}=work{find(strcmp(work,'#Impulse response'),1)+1};
+end
+work=[work {'#Causality and convergence',...
+    '!A causal exponential tail must decay after weighting. The pole with largest real part sets the open boundary.',...
+    's=\sigma+j\omega,\quad e^{pt}e^{-\sigma t}=e^{(p-\sigma)t}',...
+    '\sigma>\max_k\mathrm{Re}(p_k)\quad\mathrm{if\ poles\ exist}',region}];
+checks=[{'#Reading the system','!Stability here concerns the reduced transfer. Cancelled internal modes may require a separate check.'} checks];
+names={'Region of convergence'};
+if k==14
+    names=[names ir.graphs(1:2)];
+    if ~zeroFT(D),names{end+1}='Impulse area';end
+end
+status='Calculated';
+if ~stable
+    msg='!Not BIBO stable. The imaginary axis is outside the ROC or on its boundary. No convergent Fourier integral for h.';
+    answ=[answ {msg}];work=[work {msg,'!Do not substitute s = j w. A formal ratio cannot justify steady state.'}];
+    checks=[{'#Why the test stops','!Even a bounded undamped mode can accumulate a resonant input. An axis pole fails the BIBO test.'} checks];
+    if ~isempty(v{2})
+        pre{end+1}='!Second field unused because the stability check failed.';
+        status='Inconclusive';
+    end
+else
+    F=subs(G,s,1i*w);a.F=F;
+    [R,I]=cartFT(F);a.re=R;a.im=I;
+    if zeroFT(D)
+        msg='!BIBO stable. The imaginary axis lies in the ROC. The ordinary FT exists.';
+    else
+        msg='!BIBO stable. A direct path contributes an impulse. Transform it separately from the decaying tail.';
+    end
+    answ=[answ {msg,['G(j\omega)=' tx(F)]}];
+    work=[work {msg,'#Evaluate on the imaginary axis',...
+        '\sigma=0\quad\Rightarrow\quad e^{-\sigma t}=1',...
+        '\mathcal F\{h\}(\omega)=G(s)|_{s=j\omega}',...
+        ['G(j\omega)=' tx(F)],'#Cartesian form',...
+        'G(j\omega)=R+jI=\frac{N(j\omega)\overline{Q(j\omega)}}{|Q(j\omega)|^2}',...
+        '!Multiply by the conjugate to make the denominator real. Collect the real and imaginary coefficients.'}];
+    [N,Q]=numden(G);N=subs(N,s,1i*w);Q=subs(Q,s,1i*w);
+    work=[work {['N=' tx(N) ',\quad\overline{Q}=' tx(conj(Q))],...
+        ['N\overline Q=' tx(expand(N*conj(Q)))],['|Q|^2=' tx(expand(Q*conj(Q)))],...
+        ['R=' tx(R)],['I=' tx(I)]}];
+    if k==14
+        answ=[answ {['\mathrm{Re}\,G=' tx(R)],['\mathrm{Im}\,G=' tx(I)]}];
+        [a.direct,detail]=directImpulseFT(ir,t,w);
+        work=[work detail];
+        [status,extra,echo]=compareFT({F},{'G'},v(2),w);
+        status=ftVerdict(status);pre=[pre echo];
+        if isempty(a.direct)
+            verdict={'!Direct integral not reduced by the interval solver. Only the Laplace method is available here.'};
+        else
+            residual=simplifyFraction(a.direct-F);
+            if ~zeroFT(residual),error('FT:Integral','Direct integral did not verify the transfer. Recheck the inverse.');end
+            verdict={'\mathcal F\{h\}(\omega)-G(j\omega)=0','!Both methods agree. Include the integral setup when requested.'};
+        end
+        checks=[extra {'#Direct integral versus Laplace'} verdict checks];
+        work=[work verdict];
+    else
+        a.dc=simplify(subs(G,s,0));a.low=abs(a.dc);a.high=abs(D);
+        polar=struct('answer',{{}},'working',{{}});
+        polar=polarFT(polar,F,R,I,w,a.dc,{'',''});
+        a.magnitude=polar.magnitude;a.phase=polar.phase;
+        polarAnswer=strrep(polar.answer,'F(\omega)','G(j\omega)');
+        work=[work {'#Gain and phase','F(\omega)=G(j\omega)'} polar.working];
+        [cue,ends]=filterLimitsFT(a);
+        answ=[answ polarAnswer {ends,cue}];
+        work=[work {'#Low and high frequency limits',['G(0)=' tx(a.dc)],...
+            ['\lim_{\omega\to\infty}G(j\omega)=' tx(D)],...
+            '!For a proper rational model the highest powers give the high-frequency limit. Take magnitudes for gains.',ends,cue}];
+        names={'Amplitude gain','Phase shift','Region of convergence'};
+        checks=[{'#Meaning of gain and phase',...
+            '!Gain is the ratio of output to input amplitude. The magnitude squared scales energy density.',...
+            '!A positive principal phase is a lead and a negative one a lag, modulo one cycle. Phase is undefined at zeros.',...
+            '!Compare the whole curve. Endpoint values alone cannot exclude peaks or notches.'} checks];
+        if ~isempty(v{2})
+            [a.input,out,detail,echo,test]=responseInputFT(v{2},F,t,w);
+            pre=[pre echo];answ=[answ out];work=[work detail];checks=[test checks];
+            if strcmp(a.input.kind,'tone')
+                names=[{'Steady input and output'} names];
+            else
+                names=[{'Input and output spectra'} names];
+            end
+        end
+    end
+end
+r.result=a;r.F=a.F;r.answer=answ;r.preview=pre;r.working=work;r.checks=checks;
+r.graphs=names;r.status=status;
+r.plot=@(ax,n,scale)systemPlotFT(ax,scale,names{n},a,ir,double(W));
+end
+
+function [F,L]=directImpulseFT(ir,t,w)
+% Evaluate the integral independently from h, including a direct path.
+tail=subs(ir.regular,heaviside(t),sym(1));D=ir.D;
+L={'#Direct Fourier integral','h(t)=D\delta(t)+h_r(t)H(t)',...
+   ['D=' tx(D)],['h_r(t)=' tx(tail) ',\quad t>0'],...
+   '\widehat h(\omega)=D+\int_0^\infty h_r(t)e^{-j\omega t}\,dt',...
+   '!The impulse has unit transform. Only integrate the regular part on positive time.'};
+if zeroFT(tail),F=D;L{end+1}=['\widehat h(\omega)=' tx(D)];return;end
+try
+    [regular,detail]=ordinarySpectrumFT(struct('lo',sym(0),'hi',sym(Inf),'f',tail),t,w);
+    F=D+regular;
+    L=[L {'!Below, f and F denote the regular part and its transform.'} detail];
+    if ~zeroFT(D)
+        L=[L {'#Add the direct path',['\widehat h(\omega)=' tx(D) '+\left(' tx(regular) '\right)']}];
+    end
+    L{end+1}=['\widehat h(\omega)=' tx(F)];
+catch err
+    if ~ismember(err.identifier,{'FT:Shape','FT:Size','FT:Decay'}),rethrow(err);end
+    F=[];L{end+1}='!This tail exceeds the interval solver limits. Use the integral above.';
+end
+end
+
+function [cue,ends]=filterLimitsFT(a)
+ends=['|G(0)|=' tx(a.low) ',\qquad \lim_{\omega\to\infty}|G(j\omega)|=' tx(a.high)];
+if zeroFT(a.G)
+    cue='!Zero transfer. Every input is suppressed.';
+elseif zeroFT(a.high) && zeroFT(a.low)
+    cue='!DC and very fast changes are suppressed. Inspect intermediate pass bands.';
+elseif zeroFT(a.high)
+    cue='!Low-pass behavior at the endpoints. DC passes and very fast changes are suppressed.';
+elseif zeroFT(a.low)
+    cue='!High-pass behavior at the endpoints. DC is blocked and fast changes pass.';
+else
+    cue='!Both limits are nonzero. Inspect the curve for peaks, notches or a constant gain.';
+end
+end
+
+function systemPlotFT(ax,scale,which,a,ir,W)
+if strcmp(which,'Region of convergence')
+    drawRocFT(ax,scale,[a.lower sym(Inf) a.poles(:).']);return
+elseif ~isempty(ir)
+    ir.plot(ax,find(strcmp(ir.graphs,which),1),scale);return
+end
+teal=[0 .39 .36];orange=[.79 .31 .06];ink=[.08 .15 .24];
+cla(ax);hold(ax,'on');grid(ax,'on')
+set(ax,'Color','white','XColor',ink,'YColor',ink,'GridColor',ink,'FontUnits','pixels','FontSize',13*scale,'Box','on');
+if strcmp(which,'Steady input and output')
+    a0=a.input;x=linspace(0,4*pi/double(a0.omega),1201);
+    u=real(ftPlotValues(a0.u,x));y=real(ftPlotValues(a0.y,x));
+    plot(ax,x,u,'--','LineWidth',1.8,'Color',orange);
+    plot(ax,x,y,'LineWidth',2,'Color',teal);
+    ftPlotRange(ax,[u y]);xlim(ax,[0 x(end)]);
+    legend(ax,{'Input','Output'},'Location','best','TextColor',ink,'Color','white','EdgeColor',ink);
+    xlabel(ax,'Time (s)');ylabel(ax,'Real part');
+    title(ax,'Steady state / two cycles','Color',ink);hold(ax,'off');return
+end
+w=sym('w','real');T=sym('T','positive');
+x=linspace(-W,W,2001);x(1001)=0;
+sys=subs(a.F,T,1);z=ftPlotValues(sys,x);
+if has(a.F,T),label='   (T = 1 s)';else,label='';end
+switch which
+    case 'Amplitude gain'
+        plot(ax,x,abs(z),'Color',teal,'LineWidth',2);
+        ftPlotRange(ax,abs(z));ylabel(ax,'|G(j\omega)|');title(ax,['Amplitude gain' label]);
+    case 'Phase shift'
+        y=angle(z);y(abs(z)==0)=NaN;y([false abs(diff(y))>pi])=NaN;
+        plot(ax,x,y,'Color',teal,'LineWidth',2);ylim(ax,[-3.45 3.45]);
+        ylabel(ax,'Phase (rad)');title(ax,['Principal phase' label]);
+    otherwise
+        u=ftPlotValues(a.input.U,x);u(x==0)=double(a.input.dc);
+        ix=find(~isfinite(u));
+        if numel(ix)<16
+            for j=ix
+                u(j)=double(limit(a.input.U,w,sym(x(j))));
+            end
+        end
+        plot(ax,x,abs(u),'--','Color',orange,'LineWidth',1.6);
+        plot(ax,x,abs(z.*u),'Color',teal,'LineWidth',2);
+        ftPlotRange(ax,[abs(u) abs(z.*u)]);
+        ylabel(ax,'Magnitude');legend(ax,{'|U|','|Y|'},'Location','best','TextColor',ink,'Color','white','EdgeColor',ink);
+        title(ax,'Input and output spectra');
+end
+ax.Title.Color=ink;
+xlabel(ax,'Angular frequency (rad/s)');xlim(ax,[-W W]);hold(ax,'off');
+end
+
+function [a,answer,work,pre,checks]=responseInputFT(raw,G,t,w)
+% The system has already passed the causal stability test. The input need
+% not be causal. A sustained tone is a steady-state question, not an L1 FT.
+raw=strrep(strrep(strtrim(raw),char(960),'pi'),char(969),'w');
+raw=regexprep(raw,'(\d)([ij])\>','$1*$2');
+given=~isempty(regexp(raw,'\<w\>','once'));
+if given
+    z=regexprep(raw,'^\s*[UF]\s*\(\s*w\s*\)\s*=\s*','');
+    U=readFT(z,'w','Input spectrum U(w)');
+    if any(~ismember(symvar(U),w)),error('FT:Filter','Use numeric coefficients and w in the input spectrum.');end
+    dc=limit(U,w,0);
+    if ~isempty(symvar(dc)) || any(contains(char(dc),{'NaN','undefined','Inf','limit'}))
+        error('FT:Filter','Supply an ordinary input spectrum with a finite limit at zero.');
+    end
+    pre={['U(\omega)=' tx(U)],'!Assumes a valid ordinary spectrum. No spectral impulses.'};
+    if contains(z,'sinc'),pre{end+1}='\mathrm{sinc}(x)=\sin(x)/x,\quad \mathrm{sinc}(0)=1';end
+    L={};
+else
+    z=regexprep(raw,'^\s*[uf]\s*\(\s*t\s*\)\s*=\s*','');
+    [rows,p]=ordinaryPiecesFT(z,t,w);
+    if any(~ismember(symvar([[rows.f] [rows.lo] [rows.hi]]),t))
+        error('FT:Filter','Use numeric amplitudes, frequencies and interval bounds for the input signal.');
+    end
+    pre=strrep(p(2:end),'f(t)','u(t)');
+    live=rows(~arrayfun(@(r)zeroFT(r.f),rows));
+    U=[];
+    if isscalar(live)
+        x=live(1);
+        if isequal(x.lo,sym(-Inf)) && isequal(x.hi,sym(Inf))
+            % Keep the original sine/cosine convention if possible.
+            if timeRowsFT(z),z=char(x.f);end
+            items=generalTermsFT(z,t);
+            if numel(items)~=1 || ~ismember(items{1}.name,{'sin','cos','exp'})
+                error('FT:Filter','For steady state use one sinusoid or phasor. Give time limits for a finite window.');
+            end
+            [a,answer,work,checks]=steadyToneFT(items{1},G,t,w);
+            pre{end+1}='!Sustained tone. Steady state only, after any transients decay.';
+            return
+        elseif ~isequal(x.hi,sym(Inf)) && zeroFT(x.lo+x.hi)
+            [U,dc,L]=windowSpectrumFT(x.f,x.hi,t,w);
+        end
+    end
+    if isempty(U)
+        [U,L,dc]=ordinarySpectrumFT(rows,t,w);
+        L=[{'#Input transform','f(t)=u(t),\quad F(\omega)=U(\omega)'} L];
+    end
+end
+Y=G*U;
+a=struct('kind','spectrum','U',U,'Y',Y,'dc',dc);
+answer={'#Output spectrum',['U(\omega)=' tx(U)],'Y(\omega)=G(j\omega)U(\omega)',...
+    ['Y(\omega)=' tx(Y)],'|Y(\omega)|=|G(j\omega)|\,|U(\omega)|'};
+work=[L {'#Convolution and filtering','y(t)=(h*u)(t)',...
+    '!Each frequency is multiplied by the complex system response at that frequency.',...
+    ['U(\omega)=' tx(U)],['G(j\omega)=' tx(G)],['Y(\omega)=' tx(Y)],...
+    '\arg Y=\arg G+\arg U\quad(\mathrm{mod}\ 2\pi),\quad Y\ne 0'}];
+checks={'#Input and output at zero frequency',['U(0)=' tx(dc)],...
+    ['Y(0)=G(0)U(0)=' tx(simplify(subs(G,w,0)*dc))],...
+    '!Combine complex components before taking the magnitude. Fill removable holes by continuity.'};
+end
+
+function [a,answer,work,checks]=steadyToneFT(q,G,t,w)
+phasor=strcmp(q.name,'exp');
+if phasor,b=imag(q.s);else,b=q.s;end
+if ~isAlways(b>0,'Unknown','false')
+    error('FT:Filter','Use a positive angular frequency for a single sustained tone.');
+end
+g=simplify(subs(G,w,b));m=simplify(abs(g));phi=[];
+if phasor,A=abs(q.c*exp(q.b));else,A=abs(q.c);end
+work={'#Steady-state response','e^{j\omega_0t}\ \longrightarrow\ G(j\omega_0)e^{j\omega_0t}',...
+    '!A stable LTI system preserves the driving frequency. Real sinusoids combine the positive and negative frequencies.',...
+    ['\omega_0=' tx(b) '\ \mathrm{rad/s}'],['G(j\omega_0)=' tx(g)],...
+    ['|G(j\omega_0)|=' tx(m)]};
+answer={'#Steady state',['\omega_0=' tx(b) '\ \mathrm{rad/s},\quad |G(j\omega_0)|=' tx(m)]};
+if zeroFT(g)
+    y=sym(0);
+    line='!The gain is zero. This tone disappears, so its output phase is undefined.';
+else
+    phi=simplify(atan2(imag(g),real(g)));
+    if phasor,y=g*q.x;else,y=q.c*m*generalValueFT(q.name,b*t+q.b+phi);end
+    line=['\Delta\phi=\arg G(j\omega_0)=' tx(phi) '\ \mathrm{rad}'];
+    work{end+1}='\Delta\phi=\mathrm{atan2}(\mathrm{Im}\,G,\mathrm{Re}\,G)';
+end
+amp=['A_{\mathrm{out}}=A_{\mathrm{in}}|G(j\omega_0)|=' tx(simplify(A*m))];
+out=['y_{\mathrm{ss}}(t)=' tx(y)];
+answer=[answer {line,amp,out}];work=[work {line,amp,out}];
+checks={'#Check the tone','!Compare steady amplitudes, not squared amplitudes. A shift in phase does not change frequency.'};
+if ~isempty(phi)
+    checks{end+1}=sprintf('!Gain %.5g. Principal phase shift %.5g degrees. Positive means lead, negative means lag, modulo a cycle.',double(m),double(phi)*180/pi);
+end
+a=struct('kind','tone','omega',b,'gain',m,'phase',phi,'u',q.x,'y',y);
+end
+
+function [U,dc,L]=windowSpectrumFT(f,T,t,w)
+% For a centred gate, reuse the FT4 line weights of the carrier. Each
+% spectral impulse of area 2*pi*c becomes a shifted c times the pulse FT.
+U=[];dc=[];L={};
+try
+    terms=generalTermsFT(regexprep(char(f),'(\d)([ij])\>','$1*$2'),t);
+catch
+    return % Other integrable pieces use the existing interval engine.
+end
+lines=sym(zeros(0,2));
+for k=1:numel(terms)
+    if ~ismember(terms{k}.name,{'constant','sin','cos','exp'}),return;end
+    pair=generalPairFT(terms{k},t,w);
+    lines=[lines;pair.lines]; %#ok<AGROW>
+end
+lines=mergeLinesFT(lines);U=sym(0);dc=sym(0);
+L={'#Rectangular window and modulation',['T=' tx(T) ',\quad |t|<T'],...
+    'P(\omega)=2T\,\mathrm{sinc}(T\omega),\quad \mathrm{sinc}(x)=\sin(x)/x',...
+    '!Multiply the pulse by each carrier phasor. Shift its spectrum by that angular frequency and add the complex results.',...
+    'c\,p(t)e^{jbt}\ \longleftrightarrow\ cP(\omega-b)'};
+for k=1:size(lines,1)
+    b=lines(k,1);c=simplify(lines(k,2)/(2*sym(pi)));
+    U=U+2*c*sin(T*(w-b))/(w-b);
+    if zeroFT(b),dc=dc+2*c*T;else,dc=dc+2*c*sin(T*b)/b;end
+    L{end+1}=['b=' tx(b) ',\quad c=' tx(c)]; %#ok<AGROW>
+end
+dc=simplify(dc);
+L{end+1}='!At each shifted centre, use sinc(0) = 1 for that term.';
 end
