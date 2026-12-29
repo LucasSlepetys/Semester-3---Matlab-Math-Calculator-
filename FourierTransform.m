@@ -7,7 +7,8 @@ function [a,steps,r]=FourierTransform(mode,varargin)
 % [F,steps,r]=FourierTransform('linearity','3*exp(-4*t)*H(t)-2*(H(t+1)-H(t-1))',10)
 % Linearity accepts a whole sum or one term per line. Legacy rows still work.
 % polar = [magnitude phase] where F is nonzero. Use r.dc at w=0 and
-% r.phase0 for its angle. Optional magnitude, phase (rad) after plot limit.
+% r.phase0 for its angle. r.holes lists any additional verified removable
+% [w F(w)] limits. Optional magnitude, phase (rad) after plot limit.
 % Linearity rows: scale | right, left, both or box | rate or half-width.
 % Overlaps add. Optional F(w) follows the plot limit.
 % [G,steps,r]=FourierTransform('properties','2/(3+j*w)','f(t)*cos(6*t)',12)
@@ -54,6 +55,15 @@ names={'Transform by intervals','Cartesian spectrum','Polar spectrum','Linearity
 if ischar(mode) || (isstring(mode) && isscalar(mode))
     switch lower(strtrim(char(mode)))
         case '@modes',a=names;return
+        case '@timeintervals'
+            % General algebra reuses the same interval and overlap checks.
+            defs=classInputFT(varargin{1},sym('t'),sym('w'));
+            steps=defs; % Optional second output exposes validated endpoints for 2-D plotting.
+            a=cell(1,numel(defs));
+            for h=1:numel(defs)
+                if defs(h).other,a{h}='\mathrm{otherwise}';else,a{h}=classIntervalFT(defs(h));end
+            end
+            return
         case '@form',a=ftForm(varargin{1});return
         case '@solve',a=ftReport(varargin{1},varargin{2});return
         case {'intervals','transform by intervals'},mode=1;
@@ -381,7 +391,13 @@ end
 preview=[preview {'!t in s, w in rad/s. A real, a, T and alpha positive. F has signal units times seconds.'}];
 cart={'#Cartesian spectrum','F=R+jI,\quad R=\mathrm{Re}\,F,\quad I=\mathrm{Im}\,F'};
 [num,den]=numden(F);
-if ~isequal(den,sym(1)) && ~isequal(imag(den),sym(0)) && length(char(F))<85
+if k==2
+    % numden can rotate both parts by j, hiding the written conjugate.
+    [num,den]=enteredFractionFT(v{1},F,num,den);
+end
+if k==2 && ~isequal(imag(den),sym(0)) && length(char(F))<160
+    [cart,preview{2}]=cartesianWorkFT(num,den,w);
+elseif ~isequal(den,sym(1)) && ~isequal(imag(den),sym(0)) && length(char(F))<85
     cart=[cart {'!Multiply top and bottom by the conjugate of the denominator.',...
         ['F=\frac{\left(' tx(num) '\right)\left(' tx(conj(den)) '\right)}{' tx(simplify(den*conj(den))) '}']}];
 else
@@ -394,6 +410,18 @@ r.checks=parityChecks(k,re,im,w,dc);
 if k==3
     if isempty(dc),error('FT:Origin','Given F(w) needs a finite two-sided limit at zero. Poles and impulses are unsupported.');end
     [r,status,extra,proposed]=polarFT(r,F,re,im,w,dc,v(3:4));
+    r.holes=polarHolesFT(F,w);
+    if ~isempty(r.holes)
+        r.answer{end+1}='!Use the continuous limits at these removable 0/0 points.';
+        for n=1:size(r.holes,1)
+            point=tx(r.holes(n,1));val=r.holes(n,2);
+            row=['M(' point ')=' tx(simplify(abs(val)))];
+            if ~zeroFT(val)
+                row=[row ',\quad\theta(' point ')=' tx(atan2(imag(val),real(val)))]; %#ok<AGROW>
+            end
+            r.answer{end+1}=row;
+        end
+    end
 else
     [status,extra,proposed]=compareFT(targets,labels,v(3:end),w);
 end
@@ -413,6 +441,7 @@ r.checks=[extra r.checks {'#Conventions and graph checks',...
     '!Phase is undefined at zeros. Graphs use 1 for any symbolic parameter. Continuous angular frequency, no sampling or DFT scaling.'}];
 r.F=F;r.re=re;r.im=im;r.dc=dc;r.rows=rows;r.W=W;
 data=struct('k',k,'F',F,'W',W,'dc',dc,'rows',{rows},'zeroStep',r.zeroStep);
+if k==3,data.holes=double(r.holes);end
 r.plot=@(ax,n,scale)drawFT(ax,n,scale,data);
 end
 
@@ -505,6 +534,124 @@ re=real(F);im=imag(F);
 if length(char(F))<=110
     re=simplify(re,'Steps',20);im=simplify(im,'Steps',20);
 end
+end
+
+function [N,D]=enteredFractionFT(raw,F,N,D)
+% Keep the numerator and denominator of a single outer quotient as typed.
+% For a sum of quotients or another root operation keep MATLAB's numden.
+raw=strtrim(raw);
+depth=cumsum((raw=='(')-(raw==')'));
+while raw(1)=='(' && all(depth(1:end-1)>0)
+    raw=strtrim(raw(2:end-1));
+    depth=cumsum((raw=='(')-(raw==')'));
+end
+op=find(depth==0 & ismember(raw,'/*+-'));
+if isempty(op) || raw(op(end))~='/',return;end
+for k=op
+    if ~ismember(raw(k),'+-'),continue;end
+    prev=find(~isspace(raw(1:k-1)),1,'last');
+    if ~isempty(prev) && ~ismember(raw(prev),'/*+-^'),return;end
+end
+top=readFT(raw(1:op(end)-1),'w','Numerator');
+bottom=readFT(raw(op(end)+1:end),'w','Denominator');
+if isequal(top/bottom,F),N=top;D=bottom;end
+end
+
+function [lines,preview]=cartesianWorkFT(N,D,w)
+% A term has a real symbolic coefficient and a separate power of j.
+% This preserves the cross products and j^2 before symbolic arithmetic
+% cancels them. The solver's original real(F) and imag(F) stay untouched.
+[a,b]=cartFT(N);[c,d]=cartFT(D);
+u=cartTermsFT(a,w);v=cartTermsFT(b,w);
+x=cartTermsFT(c,w);y=cartTermsFT(d,w);
+p=[u v];jp=[zeros(size(u)) ones(size(v))];
+q=[x y];jq=[zeros(size(x)) ones(size(y))];
+n=cartSumFT(p,jp);den=cartSumFT(q,jq);
+bar=cartSumFT([x -y],jq);
+preview=['F(\omega)=\frac{' n '}{' den '}'];
+lines={'#Conjugate the denominator',preview,...
+    '!Keep the real part. Reverse the sign of the imaginary part.',...
+    ['D=' den ',\quad \overline{D}=' bar],...
+    '!Multiply the numerator and denominator by the same conjugate wherever D is nonzero.',...
+    'F=\frac{N}{D}\cdot\frac{\overline{D}}{\overline{D}}',...
+    ['F=\frac{\left(' n '\right)\left(' bar '\right)}{\left(' den '\right)\left(' bar '\right)}']};
+sq=['\left(' cartSumFT(x) '\right)^2+\left(' cartSumFT(y) '\right)^2'];
+denReal=c^2+d^2;
+realDen=cartSumFT(cartTermsFT(denReal,w));
+lines=[lines {'#Real denominator','(c+jd)(c-jd)=c^2+d^2',...
+    ['D\overline{D}=' sq],...
+    ['D\overline{D}=' cartSumFT([cartTermsFT(c^2,w) cartTermsFT(d^2,w)])],...
+    ['D\overline{D}=' realDen],...
+    '#Expand the numerator',['N\overline{D}=\left(' n '\right)\left(' bar '\right)']}];
+% Distribute modest polynomials term by term. For larger inputs use
+% four grouped products to keep the derivation legible.
+if numel(p)*numel(q)>16
+    p=[a b];jp=[0 1];x=c;y=d;jq=[0 1];
+end
+products=reshape([x -y].'*p,1,[]);
+powers=reshape(jq.'+jp,1,[]);
+lines{end+1}=['N\overline{D}=' cartSumFT(products,powers)];
+if any(powers==2) && ~isequal(b,sym(0))
+    products(powers==2)=-products(powers==2);
+    powers(powers==2)=0;
+    lines=[lines {'!The product of two purely imaginary terms is real.',...
+        'j^2=-1',['N\overline{D}=' cartSumFT(products,powers)]}];
+else
+    powers(powers==2)=0;
+end
+r=products(powers==0);i=products(powers==1);
+R=cartSumFT(cartTermsFT(sum(r),w));
+iv=cartTermsFT(sum(i),w);I=cartSumFT(iv);
+lines=[lines {'#Collect the terms','N\overline{D}=P+jQ',...
+    ['P=' strjoin(unique({cartSumFT(r),R},'stable'),'=')],...
+    ['Q=' strjoin(unique({cartSumFT(i),I},'stable'),'=')]}];
+% Expose a common power even when simplify only reports the factored form.
+if numel(iv)>1 && has(iv(1),w)
+    [~,mon]=coeffs(iv(1),w);
+    common=mon(1);
+    if startsWith(I,'-'),common=-common;end
+    lines{end+1}=['Q=' I '=' tx(common) '\left(' cartSumFT(iv./common) '\right)'];
+end
+lines=[lines {'!Divide each coefficient by the real denominator. The imaginary coefficient excludes j.',...
+    'F=R+jI,\quad R=\frac{P}{D\overline{D}},\quad I=\frac{Q}{D\overline{D}}',...
+    ['R=\frac{' R '}{' realDen '},\qquad I=\frac{' I '}{' realDen '}']}];
+end
+
+function v=cartTermsFT(p,w)
+% Increasing powers make it easy to follow each term across the rows.
+v=p;
+if ~has(p,w) || length(char(p))>160,return;end
+try
+    [co,mon]=coeffs(p,w);
+    if numel(co)<=12 && ~any(has(co,w))
+        v=fliplr(co.*mon);
+    end
+catch
+    % Non-polynomial coefficients (e.g. cos(w)) stay grouped.
+end
+end
+
+function str=cartSumFT(v,jp)
+if nargin==1,jp=zeros(size(v));end
+str='';
+for k=1:numel(v)
+    if isequal(v(k),sym(0)),continue;end
+    z=tx(v(k));sgn='+';
+    if isSymType(v(k),'plus')
+        z=strcat('\left(',z,'\right)');
+    elseif startsWith(z,'-')
+        sgn='-';z=strtrim(z(2:end));
+    end
+    if isempty(str) && sgn=='+',sgn='';end
+    if jp(k)>0
+        mark='j';if jp(k)==2,mark='j^2';end
+        if strcmp(z,'1'),z='';end
+        factor=regexp(z,'^\d+','match','once');
+        z=[factor mark z(numel(factor)+1:end)];
+    end
+    str=[str sgn z]; %#ok<AGROW>
+end
+if isempty(str),str='0';end
 end
 
 function lines=parityChecks(k,re,im,w,dc)
@@ -852,7 +999,15 @@ else
             x=unique([x roots]);mid=find(x==0,1);
         end
     end
+    hp=[];
+    if isfield(data,'holes') && ~isempty(data.holes)
+        hp=data.holes(abs(data.holes(:,1))<=W,:);
+        x=unique([x real(hp(:,1)).']);mid=find(x==0,1);
+    end
     z=ftPlotValues(items(1),x);
+    if ~isempty(hp)
+        [~,ix]=ismember(real(hp(:,1)),x);z(ix)=hp(:,2);
+    end
     if ~isempty(data.dc)
         dc=data.dc;if ~isempty(v),dc=subs(dc,v,ones(size(v)));end
         z(mid)=double(dc);
@@ -927,69 +1082,201 @@ end
 
 
 
+function pts=polarHolesFT(F,w)
+% DC is handled separately. For short spectra with a polynomial divisor,
+% numerical roots only nominate points. Verify zeros and limits exactly.
+pts=sym(zeros(0,2));
+if ~isequal(symvar(F),w) || length(char(F))>180,return;end
+[N,D]=numden(F);
+if ~has(D,w) || ~has(N,w),return;end
+try
+    if polynomialDegree(D,w)>8,return;end
+    candidates=roots(sym2poly(D));
+catch
+    return % Non-polynomial divisor.
+end
+for c=reshape(candidates,1,[])
+    if ~isfinite(c) || abs(imag(c))>1e-8*(1+abs(c)) || real(c)==0,continue;end
+    try
+        x=sym(real(c),'r');
+        if isequal(x,sym(0)) || any(ismember(x,pts(:,1))) || ...
+                ~zeroFT(subs(D,w,x)) || ~zeroFT(subs(N,w,x)),continue;end
+        y=limit(F,w,x);
+        if isfinite(double(y)),pts(end+1,:)=[x y];end %#ok<AGROW>
+    catch
+        % Leave the original formula intact if the limit cannot be proved.
+    end
+end
+end
+
+function M=productMagnitudeFT(F)
+% Work through products only. Keep sums together, including interference.
+% Real factors need absolute values even if their signs change with w.
+if length(char(F))>180,M=abs(F);return;end
+[N,D]=numden(F);
+M=factorNorm(N)/factorNorm(D);
+    function v=factorNorm(expr)
+        parts=expr;
+        if isSymType(expr,'times')
+            parts=children(expr);if iscell(parts),parts=[parts{:}];end
+        end
+        v=sym(1);
+        for i=1:numel(parts)
+            q=parts(i);
+            if isequal(imag(q),sym(0)) || length(char(q))>85
+                v=v*abs(q);
+            else
+                v=v*sqrt(simplify(real(q)^2+imag(q)^2,'Steps',15));
+            end
+        end
+    end
+end
+
+function [lines,detail]=phaseAtanFT(R,I,w,xy)
+% Keep atan2 for evaluation. This equivalent form uses the imaginary axis
+% as reference, so crossings of the imaginary axis need no special case.
+detail={xy,'\theta(\omega)=\frac{\pi}{2}\,\mathrm{sgn}(I)-\arctan\left(\frac{R}{I}\right),\qquad I\ne0'};
+pos=0;neg=0;
+% Test entire half axes symbolically. A few sampled signs are insufficient
+% for notches, delays and modulated spectra. A failed proof uses sign cases.
+if length(char(I))<=110 && has(I,w)
+    try
+        [n,d]=numden(I);
+        if isfinite(double(polynomialDegree(n,w))) && isfinite(double(polynomialDegree(d,w)))
+            p=sym('phaseTestFrequency');
+            prior=assumptions(p);restore=onCleanup(@()restorePhaseFT(p,prior));
+            assume(p,'positive');
+            pos=strictSignFT(subs(I,w,p));
+            neg=strictSignFT(subs(I,w,-p));
+        end
+    catch
+        pos=0;neg=0;
+    end
+end
+if pos~=0 && neg~=0
+    q=simplifyFraction(R/I);
+    [n,d]=numden(q);
+    % Scale both halves to an easy-to-read monic numerator where useful.
+    try
+        c=coeffs(n,w);
+        if ~isempty(c) && isempty(symvar(c(end))) && ~zeroFT(c(end))
+            m=abs(c(end));
+            a=expand(n/m);b=expand(d/m);
+            if length(tx(a))+length(tx(b))<=length(tx(n))+length(tx(d))
+                n=a;d=b;
+            end
+        end
+    catch
+        % Non-polynomial coefficients keep the exact symbolic quotient.
+    end
+    ratio=tx(q);
+    if ~isequal(d,sym(1)) && ~startsWith(tx(d),'-')
+        ratio=['\frac{' tx(n) '}{' tx(d) '}'];
+    end
+    detail{end+1}=['\frac{R}{I}=' ratio];
+    op='-';
+    if startsWith(ratio,'-') && ~isSymType(q,'plus')
+        op='+';ratio=ratio(2:end);
+    end
+    correction=[op '\arctan\left(' ratio '\right)'];
+    half={'-\frac{\pi}{2}','\frac{\pi}{2}'};
+    lines={['\theta(\omega)=' half{(pos+3)/2} correction ',\qquad \omega>0'],...
+           ['\theta(\omega)=' half{(neg+3)/2} correction ',\qquad \omega<0']};
+    signs={'<','>'};
+    detail=[detail {['I(\omega)' signs{(pos+3)/2} '0\ (\omega>0),\qquad I(\omega)' signs{(neg+3)/2} '0\ (\omega<0)'],...
+        '!Use +pi/2 above the real axis and -pi/2 below. This form also works at R = 0.'}];
+else
+    % Use both Cartesian signs if the imaginary part can change sign.
+    % Never remove a common factor from a quadrant test.
+    lines={xy,['R=' tx(R)],['I=' tx(I)],...
+        '\theta(\omega)=\frac{\pi}{2}\,\mathrm{sgn}(I)-\arctan\left(\frac{R}{I}\right),\quad I\ne0',...
+        'I=0,\ R>0\Rightarrow\theta(\omega)=0,\qquad I=0,\ R<0\Rightarrow\theta(\omega)=\pi'};
+    detail={'!Use the signs of both coordinates. An ordinary arctangent alone can miss a half-turn.'};
+end
+end
+
+function v=strictSignFT(x)
+v=0;
+if isAlways(x>0,'Unknown','false'),v=1;
+elseif isAlways(x<0,'Unknown','false'),v=-1;end
+end
+
+function restorePhaseFT(p,prior)
+assume(p,'clear');
+if ~isempty(prior),assumeAlso(prior);end
+end
+
 function [r,status,extra,proposed]=polarFT(r,F,R,I,w,dc,raw)
 % Each frequency is a point in the complex plane. Preserve principal angles.
 zr=isequal(R,sym(0));zi=isequal(I,sym(0));
 z=sym(0);p=sym(pi);nanval=sym(NaN);
-if zi
+longParts=length(tx(R))+length(tx(I))>118;
+if longParts
+    M=productMagnitudeFT(F);
+elseif zi
     M=abs(R);
 elseif zr
     M=abs(I);
 else
     M=sqrt(R^2+I^2);
 end
-if length(char(F))<=110,M=simplify(M,'Steps',25);end
+if ~longParts && length(char(F))<=110,M=simplify(M,'Steps',25);end
 r.magnitude=M;
-len={'#Magnitude','M=\sqrt{R^2+I^2}',...
-    ['M=\sqrt{\left(' tx(R) '\right)^2+\left(' tx(I) '\right)^2}'],...
-    ['M=' tx(M)]};
-angleWork={'#Phase in radians','\theta=\mathrm{atan2}(I,R),\qquad M>0',...
-    ['\theta=\mathrm{atan2}\left(' tx(I) ',' tx(R) '\right)']};
+len={'#Magnitude','M=\sqrt{R^2+I^2}'};
+if longParts
+    len=[len {...
+        '!Take the magnitude of the complete expression. For products and quotients use the magnitudes of each factor.',...
+        '\left|\frac{AB}{C}\right|=\frac{|A||B|}{|C|}'}];
+else
+    len{end+1}=['M=\sqrt{\left(' tx(R) '\right)^2+\left(' tx(I) '\right)^2}'];
+end
+len{end+1}=['M=' tx(M)];
+angleWork={'#Phase in radians','\theta(\omega)=\mathrm{atan2}(I,R),\qquad M>0'};
 if zr && zi
     phase=nanval;ansPhase={'!Phase is undefined at every frequency.'};
     angleWork={'#Phase in radians','!The origin has no direction.'};
 elseif zi
     if isAlways(R>=0,'Unknown','false')
-        ansPhase={'\theta=0\quad (R>0)'};
+        ansPhase={'\theta(\omega)=0\quad (R>0)'};
     elseif isAlways(R<=0,'Unknown','false')
-        ansPhase={'\theta=\pi\quad (R<0)'};
+        ansPhase={'\theta(\omega)=\pi\quad (R<0)'};
     else
-        ansPhase={'\theta=0\quad (R>0),\qquad\theta=\pi\quad (R<0)'};
+        ansPhase={'\theta(\omega)=0\quad (R>0),\qquad\theta(\omega)=\pi\quad (R<0)'};
     end
     phase=piecewise(R>0,z,R<0,p,nanval);
+    ansPhase=[{['R=' tx(R)]} ansPhase];
     angleWork=[angleWork {'!A positive real value points right. A negative real value points left.'}];
 elseif zr
     phase=piecewise(I>0,p/2,I<0,-p/2,nanval);
-    ansPhase={'\theta=\pi/2\quad (I>0),\qquad\theta=-\pi/2\quad (I<0)'};
+    ansPhase={'\theta(\omega)=\pi/2\quad (I>0),\qquad\theta(\omega)=-\pi/2\quad (I<0)'};
+    ansPhase=[{['I=' tx(I)]} ansPhase];
     angleWork=[angleWork {'!The sign of the imaginary part selects the upward or downward direction.'}];
 elseif isAlways(R>0,'Unknown','false')
     ratio=simplify(I/R,'Steps',18);
     phase=atan(ratio);
-    ansPhase={['\theta=' tx(phase)]};
+    ansPhase={['\theta(\omega)=' tx(phase)]};
+    angleWork{end+1}=['\theta(\omega)=\mathrm{atan2}\left(' tx(I) ',' tx(R) '\right)'];
     angleWork=[angleWork {'!The real part is positive, so the ordinary arctangent gives the correct quadrant.',...
         ['\frac{I}{R}=' tx(ratio)]}];
 else
     phase=piecewise(M==0,nanval,atan2(I,R));
-    ansPhase={['\theta=\mathrm{atan2}\left(' tx(I) ',' tx(R) '\right)']};
-    angleWork=[angleWork {'!Use the signs of both coordinates. An ordinary arctangent can miss a half-turn.'}];
+    y=tx(I);x=tx(R);
+    if longParts && length(char(F))<=150
+        % Multiplying by the positive |D|^2 keeps the quadrant. In
+        % particular, never cancel a sign-changing sinc from atan2.
+        [N,D]=numden(F);
+        [X,Y]=cartFT(N*conj(D));
+        if length(tx(X))+length(tx(Y))<length(x)+length(y)
+            x=tx(X);y=tx(Y);
+            angleWork{end+1}='!For F = N/D, use the direction of N times the conjugate of D. The remaining divisor is positive.';
+        end
+    end
+    xy=['\theta(\omega)=\mathrm{atan2}\left(' y ',' x '\right)'];
+    [ansPhase,detail]=phaseAtanFT(R,I,w,xy);
+    angleWork=[angleWork detail];
 end
 r.phase=phase;
-proposed={};
-if length(tx(R))+length(tx(I))>118
-    % Keep nested long sums intact. Put the expanded coordinates after
-    % the input instead of interrupting a sum to define a subexpression.
-    r.answer={'|F(\omega)|=\sqrt{R^2+I^2}',...
-        '\theta=\mathrm{atan2}(I,R)',...
-        'R=\mathrm{Re}\,F,\qquad I=\mathrm{Im}\,F'};
-    coords={['R=' tx(R)],['I=' tx(I)]};
-    proposed=[{'#Coordinates used above'} coords];
-    len=[{'#Magnitude'} coords {'M=\sqrt{R^2+I^2}'}];
-    angleWork=[{'#Phase in radians'} coords ...
-        {'!Use the signs of both components to select the quadrant.'}];
-    ansPhase={'\theta=\mathrm{atan2}(I,R),\qquad M>0'};
-else
-    r.answer=[{['|F(\omega)|=' tx(M)]} ansPhase];
-end
+r.answer=[{['|F(\omega)|=' tx(M)]} ansPhase];
 if ~(zr && zi)
     angleWork=[angleWork ansPhase {'F(\omega)=M e^{j\theta}','!At a zero of F the angle is undefined.'}];
     r.answer{end+1}='!Phase in radians, undefined wherever magnitude is zero.';
@@ -1006,8 +1293,10 @@ else
 end
 r.answer{end+1}=origin;
 r.working=[r.working len angleWork];
-[status,extra,echo]=compareFT({M,phase},{'magnitude','phase'},raw,w,[M F]);
-proposed=[echo proposed];
+[status,extra,proposed]=compareFT({M,phase},{'magnitude','phase'},raw,w,[M F]);
+if longParts && ~zr && ~zi && ~any(startsWith(ansPhase,'R='))
+    proposed=[proposed {'#Cartesian coordinates',['R=' tx(R)],['I=' tx(I)]}];
+end
 end
 
 function [step,marks]=axisFT(F,w,dc)
@@ -4299,8 +4588,10 @@ else
 end
 Y=G*U;
 a=struct('kind','spectrum','U',U,'Y',Y,'dc',dc);
+a.outputMagnitude=productMagnitudeFT(G)*abs(U);
 answer={'#Output spectrum',['U(\omega)=' tx(U)],'Y(\omega)=G(j\omega)U(\omega)',...
-    ['Y(\omega)=' tx(Y)],'|Y(\omega)|=|G(j\omega)|\,|U(\omega)|'};
+    ['Y(\omega)=' tx(Y)],'|Y(\omega)|=|G(j\omega)|\,|U(\omega)|',...
+    ['|Y(\omega)|=' tx(a.outputMagnitude)]};
 work=[L {'#Convolution and filtering','y(t)=(h*u)(t)',...
     '!Each frequency is multiplied by the complex system response at that frequency.',...
     ['U(\omega)=' tx(U)],['G(j\omega)=' tx(G)],['Y(\omega)=' tx(Y)],...

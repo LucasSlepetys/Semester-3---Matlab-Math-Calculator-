@@ -1,11 +1,12 @@
 function Math3(subjectCode,startTool)
 %MATH3  Run this file to open the Mathematics 3 calculator.
-% Math3, Math3('LT'), Math3('FT') or Math3('VC'). The optional second
+% Math3, Math3('LT'), Math3('FT'), Math3('VC') or Math3('General'). The optional second
 % argument is a registered topic's function handle for direct entry.
 % Use the subject, topic and task menus in that order. Drafts and text
 % size belong to this window. All calculations run locally.
 % For direct calls use help LaplaceTransform, help DifferentialEquations
-% help SystemAnalysis or help FourierTransform. LT and FT use Symbolic Math Toolbox.
+% help SystemAnalysis, help FourierTransform or help Math3Algebra.
+% LT, FT and General use Symbolic Math Toolbox.
 %
 % Extend subjectCatalog below as topics become available. One topic
 % module serves a family of calculations and provides:
@@ -21,7 +22,7 @@ if nargin<2,startTool=[];end
 catalog=subjectCatalog();
 codes={catalog.code};
 entrySubject=find(strcmpi(codes,subjectCode),1);
-if isempty(entrySubject),error('Math3:Subject','Choose LT, FT or VC.');end
+if isempty(entrySubject),error('Math3:Subject','Choose LT, FT, VC or General.');end
 lastTopic=ones(1,numel(catalog));
 lastModes=cell(1,numel(catalog));
 for k=1:numel(catalog)
@@ -58,7 +59,11 @@ mode=uidropdown(bar,'Items',{'Choose task'},'FontSize',14,'BackgroundColor',whit
     'FontColor',ink,'Tag','mode','ValueChangedFcn',@switchMode);
 demoBtn=btn(bar,'Demo',@demo,white,teal,'demo');
 holder=uipanel(form,'BorderType','none','BackgroundColor',gray);
-go=btn(form,'Solve',@solve,teal,white,'solve');go.FontSize=16;
+actions=uigridlayout(form,[1 2],'Padding',[0 0 0 0],'ColumnSpacing',0,...
+    'ColumnWidth',{0,'1x'},'BackgroundColor',gray);
+previewBtn=btn(actions,'Preview',@solve,white,teal,'preview');
+previewBtn.Visible='off';previewBtn.Tooltip='Read the expression as mathematics before calculating.';
+go=btn(actions,'Solve',@solve,teal,white,'solve');go.FontSize=16;
 out=uigridlayout(layout,[4 1],'Padding',[14 12 14 12],'RowSpacing',9,...
     'RowHeight',{34,36,32,'1x'},'BackgroundColor',white);
 head=uigridlayout(out,[1 3],'Padding',[0 0 0 0],'ColumnSpacing',6,...
@@ -112,6 +117,7 @@ switchSubject([],[])
         tool.Enable=available;mode.Enable=available;
         demoBtn.Enable=available;go.Enable=available;
         if ~available
+            configureActions()
             if ~isempty(key),drafts(key)=readForm();end
             key='';solver=[];controls={};spec=[];presets=[];summary=[];message='';win.UserData=[];
             delete(holder.Children);
@@ -161,6 +167,7 @@ switchSubject([],[])
         lastModes{subject.Value}(tool.Value)=mode.Value;
         key=sprintf('%s/%d/%d',catalog(subject.Value).code,tool.Value,mode.Value);
         spec=solver('@form',mode.Value);
+        configureActions()
         badge.Text=['MATHEMATICS 3    /    ' char(spec.lecture)];
         mode.Tooltip=mode.Items{mode.Value};
         delete(holder.Children);
@@ -216,6 +223,15 @@ switchSubject([],[])
         busy=false;
         toggle(true)
         if isKey(drafts,key),fill(drafts(key));else,fill(spec.demo);end
+    end
+    function configureActions()
+        canPreview=available && isfield(spec,'inputFirst') && spec.inputFirst;
+        previewBtn.Visible=canPreview;
+        if canPreview
+            actions.ColumnWidth={110,'1x'};actions.ColumnSpacing=7;
+        else
+            actions.ColumnWidth={0,'1x'};actions.ColumnSpacing=0;
+        end
     end
     function dirty(~,~)
         if ~available || busy || (isempty(summary) && isempty(message) && startsWith(state.Text,'Edited')),return;end
@@ -276,14 +292,20 @@ switchSubject([],[])
             end
         end
     end
-    function solve(~,~)
+    function solve(src,~)
         if busy || ~available,return;end
+        previewOnly=isequal(src,previewBtn);
+        previewBtn.Enable='off';
         busy=true;summary=[];win.UserData=[];message='';subject.Enable='off';demoBtn.Enable='off';tool.Enable='off';mode.Enable='off';go.Enable='off';go.Text='Calculating...';
         state.Text='Calculating...';state.FontColor=muted;
         delete(page.Children);drawnow
         try
             values=readForm();
-            s=solver('@solve',mode.Value,values);
+            if previewOnly
+                s=solver('@preview',mode.Value,values);
+            else
+                s=solver('@solve',mode.Value,values);
+            end
             if ~isvalid(win),return;end
             current=readForm();
             if ~isequal(current,values)
@@ -299,8 +321,13 @@ switchSubject([],[])
             summary=[];message=err.message;state.Text='Check input';state.FontColor=red;
         end
         subject.Enable='on';demoBtn.Enable='on';tool.Enable='on';mode.Enable='on';go.Enable='on';go.Text='Solve';busy=false;
+        previewBtn.Enable='on';
         toggle(false)
-        show(1,1)
+        if ~isempty(summary) && isfield(summary,'startGraph') && summary.startGraph
+            show(4,1)
+        else
+            show(1,1)
+        end
     end
 
     function show(whichView,number)
@@ -318,15 +345,38 @@ switchSubject([],[])
                 tab{i}.BackgroundColor=gray;tab{i}.FontColor=ink;
             end
         end
+        commands={};
+        answerOnly=isstruct(spec) && isfield(spec,'answerOnly') && spec.answerOnly;
+        plotMode=isstruct(spec) && isfield(spec,'plotMode') && spec.plotMode;
+        tabs.Visible=~answerOnly;
+        if plotMode
+            tab{1}.Text='Expression';tab{2}.Visible='off';tab{3}.Visible='off';
+            tabs.ColumnWidth={'1x',0,0,'1x'};
+        else
+            tab{1}.Text='Answer';tab{2}.Visible='on';tab{3}.Visible='on';
+            tabs.ColumnWidth={'1x','1x','1x','1x'};
+        end
         page.BackgroundColor=white;
         if isempty(summary)
             titles={'Input'};pages={{'!Edit the inputs, then press Solve.'}};
+            if isstruct(spec) && isfield(spec,'inputFirst') && spec.inputFirst
+                pages={{'!Preview checks your expression. Solve gives the result.'}};
+                if plotMode,pages={{'!Preview checks your expression. Solve draws your graph.'}};end
+            end
             if ~isempty(intro),pages={intro};end
             if ~isempty(message),pages={{'#Check input',['!' message]}};end
         elseif view==1
             page.BackgroundColor=pale;
             titles={'Answer'};
-            pages={[reshape(summary.answer,1,[]) reshape(summary.preview,1,[])]};
+            answerLines=reshape(summary.answer,1,[]);
+            inputLines=reshape(summary.preview,1,[]);
+            if isfield(spec,'inputFirst') && spec.inputFirst
+                if ~isempty(answerLines),answerLines=[{['#' char(summary.status)]} answerLines];end
+                pages={[inputLines answerLines]};
+            else
+                pages={[answerLines inputLines]};
+            end
+            if isfield(summary,'commands'),commands=summary.commands;end
         elseif view==4
             titles=summary.graphs;
         elseif view==2
@@ -348,6 +398,7 @@ switchSubject([],[])
             prev.Enable=section>1;next.Enable=section<N;
         else
             nav.Visible='off';out.RowHeight={34,36,0,'1x'};
+            if answerOnly,out.RowHeight={34,0,0,'1x'};end
         end
         drawnow
         if ~isvalid(win),return;end
@@ -361,7 +412,7 @@ switchSubject([],[])
                 grid=uigridlayout(page,[1 1],'Padding',[3 4 3 4],'BackgroundColor',white);
                 ax=uiaxes(grid);summary.plot(ax,section,fs/14)
             else
-                paintPage(page,pages{section},fs,ink,teal,cache,areaWidth);
+                paintPage(page,pages{section},fs,ink,teal,cache,areaWidth,commands);
             end
         catch err
             if ~isvalid(win),return;end
@@ -392,6 +443,10 @@ catalog(2)=struct('code','FT','title','Fourier Transform',...
 catalog(3)=struct('code','VC','title','Vector Calculus',...
     'guide','Vector Calculus-MATLAB-Guide.md','symbolic',false,...
     'names',{{}},'tools',{{}},'note','Use * for products and ^ for powers. Check coordinates, bounds and orientation.');
+catalog(4)=struct('code','General','title','General',...
+    'guide','MATLAB-Guide.md','symbolic',true,...
+    'names',{{'Symbolic algebra'}},'tools',{{@Math3Algebra}},...
+    'note','Use * for products, ^ for powers and i or j for the imaginary unit. Requires Symbolic Math Toolbox.');
 end
 
 function [titles,pages]=workPages(L)
@@ -413,7 +468,7 @@ while k<numel(idx)
 end
 end
 
-function paintPage(parent,lines,fs,ink,accent,cache,areaWidth)
+function paintPage(parent,lines,fs,ink,accent,cache,areaWidth,commands)
 % Measure each rendered formula in a separate intrinsic-width column.
 % A nested fraction therefore takes both its true height and true width.
 % Widths are cached by font size and formula, never by the screen size.
@@ -436,8 +491,16 @@ for pass=1:18
         lines=[lines(1:j-1) pair lines(j+1:end)];
     end
 end
-g=uigridlayout(parent,[numel(lines) 1],'ColumnWidth',{'1x'},...
-    'RowHeight',repmat({'fit'},1,numel(lines)),'Padding',[15 16 24 16],...
+hasCode=nargin>=8 && ~isempty(commands);
+if hasCode,lines{end+1}='#MATLAB commands';end
+rows=repmat({'fit'},1,numel(lines));
+if hasCode
+    columns=max(10,floor((width-18)/(.65*fs)));
+    count=sum(max(1,ceil(cellfun(@numel,commands)/columns)));
+    rows{end+1}=max(92,24+(fs+7)*count);
+end
+g=uigridlayout(parent,[numel(rows) 1],'ColumnWidth',{'1x'},...
+    'RowHeight',rows,'Padding',[15 16 24 16],...
     'BackgroundColor',parent.BackgroundColor,'Scrollable','on','RowSpacing',11);
 for j=1:numel(lines)
     z=lines{j};
@@ -452,6 +515,11 @@ for j=1:numel(lines)
         uilabel(g,'Text',['$$' z '$$'],'FontSize',mathSize,'Interpreter','latex',...
             'FontColor',ink,'UserData',[cache([num2str(mathSize) '/' z]) width]);
     end
+end
+if hasCode
+    uitextarea(g,'Editable','off','Tag','matlabCommands','Value',commands,...
+        'WordWrap','on','FontName','Consolas','FontSize',fs,'FontColor',ink,...
+        'BackgroundColor',[1 1 1],'Tooltip','Select and copy the commands to run in MATLAB.');
 end
 drawnow
 end
@@ -505,6 +573,17 @@ function [pair,id]=splitEquation(z,id)
 % Inside a large fraction or grouped product define an auxiliary quantity
 % instead of cutting through a denominator or stretching a delimiter.
 pair={};idx=cutPositions(z);n=numel(z);
+% Keep the two atan2 coordinates separate when the full phase is too wide.
+prefix='\theta(\omega)=\mathrm{atan2}\left(';
+if startsWith(z,prefix) && endsWith(z,'\right)')
+    inner=z(numel(prefix)+1:end-numel('\right)'));
+    cuts=cutPositions(inner);commas=cuts(inner(cuts)==',');
+    if isscalar(commas)
+        pair={'\theta(\omega)=\mathrm{atan2}(Q,P)',...
+            ['Q=' inner(1:commas-1)],['P=' inner(commas+1:end)]};
+        return
+    end
+end
 if ~isempty(idx)
     % Prefer intact list elements and individual polynomial terms.
     % Reserve a product split for terms that are themselves too wide.
