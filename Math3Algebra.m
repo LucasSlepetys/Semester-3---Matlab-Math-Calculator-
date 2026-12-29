@@ -121,6 +121,9 @@ if numel(expr)==2 && ~isequal(size(expr{1}),size(expr{2}))
 end
 r.input=expr;
 r.preview=[{'#What MATLAB read'} inputMath(text,expr,label)];
+if ismember('e',names) && any(cellfun(@(x)any(has(x,sym('e')),'all'),expr))
+    r.preview{end+1}='!MATLAB read e as a variable. Use exp(...) for the natural exponential.';
+end
 if preview
     r.status='Preview';r.answer={};r.commands={};return
 end
@@ -473,30 +476,29 @@ if matrix,str=['[' str ']'];end
 end
 
 function lines=inputMath(text,expr,label)
-% Keep a typed fraction intact when the symbolic engine cancels early.
+% Use the normalized input that str2sym actually received, while its
+% variable assumptions are still active. Do not copy the edit field.
 lines={};
-if isscalar(expr{1})
-    tmp=cell(size(expr));
-    for n=1:numel(expr)
-        halves=writtenQuotient(text{n},expr{n});
-        if isempty(halves)
-            tmp{n}=tex(expr{n});
-        else
-            tmp{n}=['\frac{' tex(str2sym(halves{1})) '}{' tex(str2sym(halves{2})) '}'];
-        end
+forms=cell(size(expr));
+for side=1:numel(expr)
+    forms{side}=Math3InputTex(text{side},expr{side});
+    if isempty(forms{side})
+        forms{side}=arrayfun(@tex,expr{side},'UniformOutput',false);
+        lines={'!Original grouping could not be verified. Showing MATLAB''s simplified form.'};
     end
-    if ~isempty(label),tmp=[{label} tmp];end
-    lines={strjoin(tmp,'=')};
-else
-    % Use component labels for arrays so a wide matrix stays readable.
-    if isempty(label),label='E';end
-    for n=1:numel(expr{1})
+end
+% Keep each array entry on its own row for narrow windows.
+for n=1:numel(expr{1})
+    row=cellfun(@(x)x{n},forms,'UniformOutput',false);
+    if isscalar(expr{1})
+        if ~isempty(label),row=[{label} row];end %#ok<AGROW>
+    elseif isscalar(expr)
+        if isempty(label),label='E';end
         [i,j]=ind2sub(size(expr{1}),n);
         if isvector(expr{1}),idx=num2str(n);else,idx=sprintf('%d,%d',i,j);end
-        row=cellfun(@(x)tex(x(n)),expr,'UniformOutput',false);
-        if isscalar(expr),row=[{['{' label '}_{' idx '}']} row];end %#ok<AGROW>
-        lines{end+1}=strjoin(row,'='); %#ok<AGROW>
+        row=[{['{' label '}_{' idx '}']} row]; %#ok<AGROW>
     end
+    lines{end+1}=strjoin(row,'='); %#ok<AGROW>
 end
 end
 

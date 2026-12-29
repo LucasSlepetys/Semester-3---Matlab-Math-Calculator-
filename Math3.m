@@ -5,7 +5,7 @@ function Math3(subjectCode,startTool)
 % Use the subject, topic and task menus in that order. Drafts and text
 % size belong to this window. All calculations run locally.
 % For direct calls use help LaplaceTransform, help DifferentialEquations
-% help SystemAnalysis, help FourierTransform or help Math3Algebra.
+% help SystemAnalysis, help FourierTransform, help DiscreteFourier or help Math3Algebra.
 % LT, FT and General use Symbolic Math Toolbox.
 %
 % Extend subjectCatalog below as topics become available. One topic
@@ -181,10 +181,16 @@ switchSubject([],[])
         n=numel(spec.labels);controls=cell(1,n);
         pairs=[];
         if isfield(spec,'pairs'),pairs=spec.pairs;end
+        % Display the method first without changing the existing input tags
+        % or the order of the solver's positional arguments.
+        order=1:n;
+        if isfield(spec,'methodIndex')
+            order=[spec.methodIndex order(order~=spec.methodIndex)];
+        end
         hasExtras=isfield(spec,'presets') && ~isempty(spec.presets);
         heights={'fit'};
         if hasExtras,heights{end+1}=32;end
-        for j=1:n
+        for j=order
             if ismember(j-1,pairs),continue;end
             heights=[heights {'fit',spec.heights(j)}]; %#ok<AGROW>
         end
@@ -202,7 +208,7 @@ switchSubject([],[])
                 'FontColor',teal,'ValueChangedFcn',@preset);
             presets.Layout.Row=row;presets.Layout.Column=[1 2];row=row+1;
         end
-        for j=1:n
+        for j=order
             if ismember(j,pairs)
                 col=1;
             elseif ismember(j-1,pairs)
@@ -232,7 +238,9 @@ switchSubject([],[])
         if isKey(drafts,key),fill(drafts(key),true);else,fill(spec.demo);end
     end
     function configureActions()
-        canPreview=available && isfield(spec,'inputFirst') && spec.inputFirst;
+        % A task can offer Preview while keeping its answer first on Solve.
+        canPreview=available && ((isfield(spec,'inputFirst') && spec.inputFirst) || ...
+            (isfield(spec,'canPreview') && spec.canPreview));
         previewBtn.Visible=canPreview;
         if canPreview
             actions.ColumnWidth={110,'1x'};actions.ColumnSpacing=7;
@@ -270,11 +278,17 @@ switchSubject([],[])
     end
     function preset(~,~)
         if busy || presets.Value==0,return;end
-        values=spec.examples{presets.Value};presets.Value=0;fill(values)
+        values=spec.examples{presets.Value};presets.Value=0;loadExample(values)
     end
     function demo(~,~)
         if ~available || busy,return;end
-        fill(spec.demo)
+        loadExample(spec.demo)
+    end
+    function loadExample(values)
+        if isfield(spec,'methodIndex')
+            values{spec.methodIndex}=controls{spec.methodIndex}.Value;
+        end
+        fill(values)
     end
     function toggle(flag)
         showForm=flag;
@@ -371,6 +385,10 @@ switchSubject([],[])
         copies=cell(0,2);
         if ~isempty(summary)
             copies=expressionsForCopy(summary,solver,mode.Value);
+            if isfield(spec,'methodIndex') && isfield(summary,'commands') && ~isempty(summary.commands)
+                % Executable commands must bypass the algebra clipboard substitutions.
+                copies(end+1,:)={'MATLAB code',strjoin(summary.commands,newline)};
+            end
         end
         copyResult.ItemsData=[];
         copyResult.Items=[{'Copy result...'} reshape(copies(:,1),1,[])];
@@ -396,6 +414,10 @@ switchSubject([],[])
         end
         commands={};
         answerOnly=isstruct(spec) && isfield(spec,'answerOnly') && spec.answerOnly;
+        if isstruct(spec) && isfield(spec,'canPreview') && spec.canPreview && ...
+                isstruct(summary) && strcmp(summary.status,'Preview')
+            answerOnly=true;
+        end
         plotMode=isstruct(spec) && isfield(spec,'plotMode') && spec.plotMode;
         tabs.Visible=~answerOnly;
         if plotMode
@@ -408,7 +430,7 @@ switchSubject([],[])
         page.BackgroundColor=white;
         if isempty(summary)
             titles={'Input'};pages={{'!Edit the inputs, then press Solve.'}};
-            if isstruct(spec) && isfield(spec,'inputFirst') && spec.inputFirst
+            if strcmp(previewBtn.Visible,'on')
                 pages={{'!Preview checks your expression. Solve gives the result.'}};
                 if plotMode,pages={{'!Preview checks your expression. Solve draws your graph.'}};end
             end
@@ -419,13 +441,16 @@ switchSubject([],[])
             titles={'Answer'};
             answerLines=reshape(summary.answer,1,[]);
             inputLines=reshape(summary.preview,1,[]);
+            if isfield(summary,'commands'),commands=summary.commands;end
+            if isfield(spec,'methodIndex') && ~isempty(commands)
+                answerLines{end+1}='#MATLAB commands';
+            end
             if isfield(spec,'inputFirst') && spec.inputFirst
                 if ~isempty(answerLines),answerLines=[{['#' char(summary.status)]} answerLines];end
                 pages={[inputLines answerLines]};
             else
                 pages={[answerLines inputLines]};
             end
-            if isfield(summary,'commands'),commands=summary.commands;end
         elseif view==4
             titles=summary.graphs;
         elseif view==2
@@ -553,8 +578,9 @@ catalog(1)=struct('code','LT','title','Laplace Transform',...
     'note','Use * for products and ^ for powers. Time in seconds. Requires Symbolic Math Toolbox.');
 catalog(2)=struct('code','FT','title','Fourier Transform',...
     'guide','Fourier-MATLAB-Guide.md','symbolic',true,...
-    'names',{{'Continuous Fourier'}},'tools',{{@FourierTransform}},...
-    'note','Use * and ^. Time in seconds, w in rad/s. Requires Symbolic Math Toolbox.');
+    'names',{{'Continuous Fourier','Discrete Fourier'}},...
+    'tools',{{@FourierTransform,@DiscreteFourier}},...
+    'note','Use * and ^. Time in s, rate in Hz and w in rad/s. Requires Symbolic Math Toolbox.');
 catalog(3)=struct('code','VC','title','Vector Calculus',...
     'guide','Vector Calculus-MATLAB-Guide.md','symbolic',false,...
     'names',{{}},'tools',{{}},'note','Use * for products and ^ for powers. Check coordinates, bounds and orientation.');
@@ -607,19 +633,37 @@ for pass=1:18
     end
 end
 hasCode=nargin>=8 && ~isempty(commands);
-if hasCode,lines{end+1}='#MATLAB commands';end
+codeRow=0;
+if hasCode
+    % A report can place its commands immediately after the answer. Other
+    % reports keep their existing full-height box after the input and result.
+    marker=find(strcmp(lines,'#MATLAB commands'),1);
+    if isempty(marker)
+        lines{end+1}='#MATLAB commands';
+        codeRow=numel(lines)+1;
+    else
+        lines{marker}='#MATLAB commands    /    Copy result > MATLAB code';
+        codeRow=marker+1;
+    end
+    lines=[lines(1:codeRow-1) {''} lines(codeRow:end)];
+end
 rows=repmat({'fit'},1,numel(lines));
 if hasCode
     columns=max(10,floor((width-18)/(.65*fs)));
     count=sum(max(1,ceil(cellfun(@numel,commands)/columns)));
-    rows{end+1}=max(92,24+(fs+7)*count);
+    rows{codeRow}=max(92,24+(fs+7)*count);
+    if ~isempty(marker),rows{codeRow}=min(210,rows{codeRow});end
 end
 g=uigridlayout(parent,[numel(rows) 1],'ColumnWidth',{'1x'},...
     'RowHeight',rows,'Padding',[15 16 24 16],...
     'BackgroundColor',parent.BackgroundColor,'Scrollable','on','RowSpacing',11);
 for j=1:numel(lines)
     z=lines{j};
-    if startsWith(z,'#') || startsWith(z,'!')
+    if j==codeRow
+        uitextarea(g,'Editable','off','Tag','matlabCommands','Value',commands,...
+            'WordWrap','on','FontName','Consolas','FontSize',fs,'FontColor',ink,...
+            'BackgroundColor',[1 1 1],'Tooltip','Select and copy the commands to run in MATLAB.');
+    elseif startsWith(z,'#') || startsWith(z,'!')
         col=ink;weight='normal';sizeText=fs;
         if z(1)=='#',col=accent;weight='bold';sizeText=fs+1;end
         step=max(10,floor(width/(sizeText+1)));
@@ -630,11 +674,6 @@ for j=1:numel(lines)
         uilabel(g,'Text',['$$' z '$$'],'FontSize',mathSize,'Interpreter','latex',...
             'FontColor',ink,'UserData',[cache([num2str(mathSize) '/' z]) width]);
     end
-end
-if hasCode
-    uitextarea(g,'Editable','off','Tag','matlabCommands','Value',commands,...
-        'WordWrap','on','FontName','Consolas','FontSize',fs,'FontColor',ink,...
-        'BackgroundColor',[1 1 1],'Tooltip','Select and copy the commands to run in MATLAB.');
 end
 drawnow
 end

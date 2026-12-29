@@ -62,7 +62,8 @@ if ischar(mode) || (isstring(mode) && isscalar(mode))
         case '@modes',a=names;return
         case '@timeintervals'
             % General algebra reuses the same interval and overlap checks.
-            defs=classInputFT(varargin{1},sym('t'),sym('w'));
+            % FT7 also needs the validated formulas before simplification.
+            [defs,~,~,r]=classInputFT(varargin{1},sym('t'),sym('w'));
             steps=defs; % Optional second output exposes validated endpoints for 2-D plotting.
             a=cell(1,numel(defs));
             for h=1:numel(defs)
@@ -3337,7 +3338,7 @@ if u.rc,right='\leq ';end
 s=[tx(u.lo) left 't' right tx(u.hi)];
 end
 
-function [defs,imp,ordered]=classInputFT(raw,t,w)
+function [defs,imp,ordered,bodies]=classInputFT(raw,t,w)
 % Keep the same safe arithmetic reader as the other Fourier tasks.
 raw=strrep(strrep(strrep(strtrim(raw),char(8722),'-'),char(8804),'<='),char(8805),'>=');
 raw=strrep(strrep(strrep(raw,char(8734),'Inf'),char(215),'*'),char(960),'pi');
@@ -3363,6 +3364,7 @@ else
     lines=lines(~cellfun(@(s)isempty(strtrim(s)),lines));
 end
 if isempty(lines) || numel(lines)>16,error('FT:Class','Use 1 to 16 pieces.');end
+bodies=cell(1,numel(lines));
 defs=struct('f',{},'lo',{},'hi',{},'lc',{},'rc',{},'other',{});
 imp=sym(zeros(0,2));
 for n=1:numel(lines)
@@ -3399,6 +3401,7 @@ for n=1:numel(lines)
     body=regexprep(body,'\<e\s*\^\s*(-?t)\>(?!\s*\^)','exp($1)');
     body=regexprep(body,'(\d)([ij])\>','$1*$2');
     body=regexprep(body,'([\d)])\s*(?=(?:abs|exp|sin|cos|sinc|sign|delta|dirac|H|heaviside)\s*\(|t\>)','$1*');
+    bodies{n}=body;
     [x,atoms]=readFT(regexprep(body,'\<t\>','w'),'generalW',label);
     if ~isempty(atoms) && (numel(lines)>1 || ~isequal(lo,sym(-Inf)) || ~isequal(hi,sym(Inf)))
         error('FT:Class','%s. Put impulses in one whole expression with constant areas, without interval gates.',label);
