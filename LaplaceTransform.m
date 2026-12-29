@@ -130,7 +130,8 @@ end
 function report=signalReport(index,v)
 if ismember(index,[8 9])
     modes={'convolution','product'};
-    [~,~,report]=cvSolve(modes{index-7},v{:});
+    [response,~,report]=cvSolve(modes{index-7},v{:});
+    report.reuse={'y(t), t >= 0',response};
     return
 end
 if index==7
@@ -140,6 +141,7 @@ end
 own=strtrim(v{end});report.graphs={};report.plot=[];
 if index==4
     [answer,~,r]=LaplaceTransform('periodic',v{1},v{2},own);
+    report.reuse={'F(s)',answer;'P(s) one cycle',r.P};
     report.answer={'#Repeating signal',['F(s)=' tex(answer)],['P(s)=' tex(r.P)],...
         '!P(s) covers one cycle. F(s) covers all repetitions.'};
     report.preview=[r.preview {'!Time parameters are positive. Use the same time units for every interval.'}];
@@ -159,6 +161,7 @@ keys={'forward','inverse','impulseinverse','periodic','train','sift'};
 lhs={'F(s)=','f(t)=','f(t)=','','F(s)=','I='};
 kind={'s','t','t','','s','value'};
 [answer,work,r]=LaplaceTransform(keys{index},v{1:end-1});
+report.reuse={lhs{index}(1:end-1),answer};
 report.answer={'#Result',[lhs{index} tex(answer)]};
 report.preview=r.preview;
 report.working=reshape(work,1,[]);
@@ -223,6 +226,23 @@ if ~isempty(own)
     catch
         test={'!The optional answer could not be checked by this method.'};
     end
+    if exist('diffExpr','var') && ~isequal(match,true) && ...
+            isequal(symvar(diffExpr),sym('s')) && numel(char(diffExpr))<360
+        try
+            % Evaluate the symbolic residual at regular positive real s.
+            for point=[1 2 3 5 8]
+                delta=subs(diffExpr,sym('s'),point);
+                if isfinite(double(delta)) && isAlways(delta~=0,'Unknown','false')
+                    test=[test {'!One regular point disproves the proposed identity.',...
+                        ['s=' num2str(point) ',\qquad\Delta=' tex(delta)]}]; %#ok<AGROW>
+                    match=false;break
+                end
+            end
+        catch
+            % An undecidable substitution adds no evidence.
+        end
+    end
+    if isempty(match),test{end+1}='!No proof or exact mismatch. Check the original time support, impulses and delay factors.';end
     report.status=matchLabel(match);
     report.checks=[{['#' report.status]} test report.checks];
 end
@@ -1477,6 +1497,7 @@ r.f=f;r.g=g;r.F=F;r.G=G;r.product=P;r.forward=a;r.reverse=other;
 r.preview=preview;r.working=steps;r.readF=readF;
 r.graphs={'Convolution in time','Overlap at one time'};
 r.plot=@(ax,k,scale)cvGraph(ax,k,scale,q,d,v,b,a);
+r.plotOutput=@(ax,scale,x)cvGraph(ax,1,scale,q,d,v,b,x);
 end
 
 function yes=cvEmpty(x)
@@ -1552,7 +1573,7 @@ try
         z=pieces{j};H=findSymType(z,'heaviside');
         if isempty(H)
             start=sym(0);part=z;
-        elseif numel(H)==1
+        elseif isscalar(H)
             [start,c,part]=factorAt(z,H(1),t);
             if ~certain(c>0) || ~certain(start>=0),error('Use right-facing steps H(t-d) with d >= 0.');end
         else
@@ -1567,7 +1588,7 @@ try
         end
     end
     F=solveImpulse('forward',f);
-    if numel(d)==1 && zero(d(1))
+    if isscalar(d) && zero(d(1))
         if ~zero(F),cvDegree(F,s,tag);end
     else
         for j=1:numel(q)

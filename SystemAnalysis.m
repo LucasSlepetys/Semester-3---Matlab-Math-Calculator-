@@ -22,6 +22,9 @@ function [a,steps,r]=SystemAnalysis(mode,varargin)
 % [a,steps,r] = SystemAnalysis('transfer','(s+7)/((s+2)^2+9)','stable')
 % [a,steps,r] = SystemAnalysis('stabilityode',"2*y''+7*y'+4*y=3*u'+u(t)")
 % [a,steps,r] = SystemAnalysis('hurwitz','s^3+6*s^2+9*s+10')
+% [a,steps,r] = SystemAnalysis('hurwitz','s^3+3*s^2+5*s+K','K=4')
+% With one real gain, a.intervals is an exact matrix of open [lower upper]
+% bounds for strict stability at full order. a.positive restricts it to K>0.
 % [a,steps,r] = SystemAnalysis('time','2+5*exp(-4*t)','7,2')
 % [a,steps,r] = SystemAnalysis('transform','7/(s+3)','7,0')
 % [a,steps,r] = SystemAnalysis('impedance','R+L*s',[], 'V/s')
@@ -141,9 +144,11 @@ switch key
             f.demo={'y''''+5*y''+6*y=2*u''+u(t)',''};
             f.hint='One equation per line in signal order. Use single letters, e.g. y'' + 5*y = u(t). Zero pre-switch state.';
         else
-            f.labels={'Characteristic polynomial Q(s)',classification};
+            f.labels={'Characteristic polynomial Q(s)','My stability or test gain   /   optional'};
             f.demo={'s^3+6*s^2+9*s+10',''};
-            f.hint='Enter Q(s) or Q(s)=0. Missing powers count as zero. Working shows all leading determinants.';
+            f.hint='Enter Q(s) or Q(s)=0. One unknown gain gives its stable ranges, e.g. s^3+3*s^2+5*s+K.';
+            f.note=['Numeric Q: check stable, marginal or unstable. With one real gain leave the check blank or try K=4. ' ...
+                'Use polynomial coefficients. Missing powers count as zero.'];
         end
     case {'time','transform','impedance'}
         f.note='Use initial,final or leave either slot blank. Type invalid for an inapplicable theorem. Parameters are positive. Graphs require numbers.';
@@ -172,6 +177,17 @@ if ~iscell(fields) || numel(fields)~=numel(form.labels)
 end
 if strcmp(form.lecture,'LT7')
     [~,~,p]=SystemAnalysis(key,fields{:});
+    switch key
+        case 'impulse'
+            p.reuse={'h(t), t >= 0',p.h;'G(s)',p.G};
+            if isfield(p,'x'),p.reuse=[{'x(t), t >= 0',p.x;'X(s)',p.X;'U(s)',p.U};p.reuse];end
+        case 'steady'
+            p.reuse={'Y(s)',p.Y;'G(s)',p.G;'R(s)',p.R};
+            if ~isempty(p.T),p.reuse=[p.reuse;{'T(s)',p.T;'E(s)',p.E;'X(s)',p.X}];end
+        case 'identify'
+            p.reuse={'M(s)',p.measured;'T(s)',p.T};
+            if isscalar(p.values),p.reuse=[{char(p.parameter),p.values};p.reuse];end
+    end
     return
 end
 for j=1:numel(fields)-1
@@ -186,7 +202,8 @@ own=singleExpression(fields{end});
 extra=[];
 if numel(fields)==3,extra=singleExpression(fields{2});end
 if strcmp(form.lecture,'LT5')
-    [~,work,s]=transferRatio(key,data,extra,own);
+    [T,work,s]=transferRatio(key,data,extra,own);
+    p.reuse={'T(s)',T};
     title='#Overall transfer function';
     count=1;
     if isempty(s.sign),count=ceil(numel(s.stages)/3);end
@@ -201,7 +218,15 @@ else
     if strcmp(key,'stabilityode'),key='ode';end
     [~,work,s]=analyse(key,data,own,extra);
     title='#Poles and stability';
-    if s.isValue,title='#Initial and final values';end
+    if s.isValue
+        title='#Initial and final values';p.reuse={'F(s)',s.F};
+        if isscalar(s.f),p.reuse(end+1,:)={'f(t), t > 0',s.f};end
+    elseif strcmp(key,'hurwitz')
+        if isfield(s,'gain'),title='#Strict stability by gain';end
+        p.reuse={'Q(s)',s.Q};
+    else
+        p.reuse={'G(s)',s.G;'Q(s)',s.Q};
+    end
     p.graphs=s.graphs;
     p.plot=[];
     if ~isempty(p.graphs),p.plot=@(ax,k,scale)l6plot(ax,s,k,scale);end
@@ -370,7 +395,7 @@ if ~isempty(candidate) && strlength(strip(string(candidate)))>0
     v=readGain(candidate,'Your answer');r.candidate=v;
     preview=[preview {'#Your answer',['T_{\mathrm{you}}(s)=' tex(v)]}];
     diffT=simplify(v-T);
-    [r.comparison,msg]=judge(diffT,T,v);
+    [r.comparison,msg]=judge(diffT,T,v,true);
     checks=[{['#Your answer   /   ' r.comparison],['T_{\mathrm{you}}(s)=' tex(v)],...
         ['T_{\mathrm{you}}-T=' tex(diffT)],['!' msg]} checks];
 end
@@ -384,15 +409,21 @@ if n>1,c{2}=[name '''(0^-)=0'];end
 if n>2,c{3}=[name '^{(j)}(0^-)=0,\quad 2\leq j\leq ' num2str(n-1)];end
 end
 
-function [v,why]=judge(d,a,b)
+function [v,why]=judge(d,a,b,allowSample)
+if nargin<4,allowSample=false;end
 if isAlways(d==0,'Unknown','false')
     v='Correct';why='The symbolic difference vanishes wherever both expressions are defined.';return
 end
 v='Inconclusive';why='No identity or exact counterexample was established.';
-vars=symvar([a b]);
+vars=symvar([a b]);hits=0;
 for j=1:4
     try
-        x=sym(j+(1:numel(vars)));p=a;q=b;
+        if allowSample
+            x=sym(1+mod(j*(1:numel(vars))+(1:numel(vars)).^j,17));
+        else
+            x=sym(j+(1:numel(vars)));
+        end
+        p=a;q=b;
         if ~isempty(vars),p=subs(a,vars,x);q=subs(b,vars,x);end
         if ~(isfinite(double(p)) && isfinite(double(q))),continue;end
         if isAlways(p~=q,'Unknown','false')
@@ -403,9 +434,15 @@ for j=1:4
             end
             return
         end
+        if allowSample && ~isempty(vars) && abs(double(p)-double(q))<=1e-10*max([1 abs(double(p)) abs(double(q))])
+            hits=hits+1;
+        end
     catch
         % A pole or an undecidable substitution is not evidence of error.
     end
+end
+if hits==4
+    v='Numerical agreement';why='Four regular samples agree to tolerance. Symbolic equality remains unproved. Check the algebra and domain.';
 end
 end
 
@@ -628,6 +665,14 @@ r.mode=mode;r.comparison='Unchecked';r.steps={};r.checks={};r.preview={};
 r.positive=sym([]);r.poles=sym([]);r.zeros=sym([]);r.graphs={};
 r.isValue=any(strcmp(mode,{'time','transform','impedance'}));
 if ~strcmp(mode,'impedance') && ~isempty(source),error('Supply a source only in impedance mode.');end
+if strcmp(mode,'hurwitz')
+    q=l6expr(input,mode);gain=symvar(q);gain=gain(string(gain)~="s");
+    if numel(gain)>1,error('Use a single real gain, e.g. K, together with s. Give any other parameter a value.');end
+    if ~isempty(gain)
+        [result,r]=l6gain(r,q,gain,own);
+        steps=r.steps;return
+    end
+end
 if ~r.isValue
     r=l6system(r,input,s);
     result=struct('order',r.order,'poles',r.poles,'zeros',r.zeros,...
@@ -862,11 +907,186 @@ for k=1:n
         L{end+1}='!Expand along the first row. Only the first two entries can be nonzero.'; %#ok<AGROW>
         L{end+1}=['\Delta_{' K '}=(' latex(A(1,1)) ')(' latex(det(A(2:end,2:end))) ')-(' latex(A(1,2)) ')(' latex(det(A(2:end,[1 3:end])) ) ')']; %#ok<AGROW>
     end
-    v=h.deltas(k);sg='';if isAlways(v>0),sg='>0';elseif isAlways(v<0),sg='<0';end
+    v=h.deltas(k);sg='';if isAlways(v>0,'Unknown','false'),sg='>0';elseif isAlways(v<0,'Unknown','false'),sg='<0';end
     L{end+1}=['\Delta_{' K '}=' latex(v) sg]; %#ok<AGROW>
 end
 L=[L {'#Strict stability',['!Hurwitz result   /   ' h.status],...
     '!A zero determinant alone cannot distinguish marginal from unstable. Inspect the poles and their multiplicities.'}];
+end
+
+function [result,r]=l6gain(r,q,k,own)
+% At fixed characteristic order, each Hurwitz determinant has constant
+% sign between consecutive real zeros. Use exact tests on those intervals.
+old=assumptions(k);restore=onCleanup(@()l6restore(k,old));
+assume(k,'real');
+s=sym('s');name=latex(k);q=expand(q);
+try
+    n=double(polynomialDegree(q,s));
+    if ~isfinite(n) || n<1 || ~isfinite(double(polynomialDegree(q,k)))
+        error('Not polynomial.')
+    end
+    co=coeffs(q,s,'All');
+    if ~all(isAlways(imag(co)==0,'Unknown','false')),error('Not real.');end
+catch
+    error('Use a polynomial in s and one real gain. Give s a nonzero power. Clear any denominators and keep their exclusions.')
+end
+if n>10,error('Use a characteristic polynomial of degree 10 or lower.');end
+r.order=n;r.Q=q;r.gain=k;
+r.preview={'#What MATLAB read',['Q(s)=' latex(q) '=0'],[name '\in\mathrm{R},\qquad n=' num2str(n)],...
+    '!One real gain. Strict stability means every root has negative real part.'};
+a=co(1);vary=has(a,k);normal=q;note={};
+if vary
+    % Scaling the entire polynomial by a_n makes the leading term a_n^2.
+    normal=expand(a*q);
+    note={'#Keep the order fixed',['a_n=' latex(a) '\ne0'],...
+        '!Multiply Q by its leading coefficient. This preserves the roots and makes the leading term positive wherever the order is unchanged.',...
+        ['\widetilde Q(s)=' latex(normal)]};
+end
+h=l6hurwitz(normal);
+h.status='Intersect the inequalities below';
+r.H=h;M=l6matrices(h);
+L=[note M(1:end-3) {'#Intersect the strict inequalities',...
+    '!A stable range must satisfy every condition at once. Exclude every zero of a required minor.'}];
+D=expand(h.deltas);
+for j=1:n
+    L{end+1}=['\Delta_{' num2str(j) '}>0\ \Leftrightarrow\ ' latex(D(j)) '>0']; %#ok<AGROW>
+end
+r.resultLines={};r.verified=false;
+result=struct('order',n,'gain',k,'deltas',D,'intervals',sym(zeros(0,2)),...
+    'positive',sym(zeros(0,2)),'status','Inconclusive');
+try
+    edges=sym([]);
+    % No root of any determinant is an interior point of a valid range.
+    for j=1:n
+        if has(D(j),k),edges=[edges gainRoots(D(j),k)];end %#ok<AGROW>
+    end
+    if vary,edges=[edges gainRoots(a,k)];end
+    if ~isempty(edges)
+        [~,ix]=sort(double(vpa(edges)));edges=edges(ix);
+        keep=true(size(edges));
+        for j=2:numel(edges)
+            gap=simplify(edges(j)-edges(j-1));
+            if isAlways(gap==0,'Unknown','false')
+                keep(j)=false;
+            elseif ~isAlways(gap>0,'Unknown','false')
+                error('Uncertain root order.')
+            end
+        end
+        edges=edges(keep);
+    end
+    bounds=[-sym(inf) reshape(edges,1,[]) sym(inf)];
+    stable=false(1,numel(bounds)-1);
+    C={'#Exact sign checks','!Signs cannot change inside a gap between consecutive real zeros. Test one value per gap.'};
+    for j=1:numel(stable)
+        lo=bounds(j);hi=bounds(j+1);
+        if isscalar(stable)
+            z=sym(0);
+        elseif j==1
+            z=hi-1;
+        elseif j==numel(stable)
+            z=lo+1;
+        else
+            z=(lo+hi)/2;
+        end
+        minors=simplify(subs(D,k,z));
+        fail=find(isAlways(minors<=0,'Unknown','false'),1);
+        stable(j)=all(isAlways(minors>0,'Unknown','false'));
+        if stable(j)
+            outcome='\Delta_i>0\quad\forall i';
+        elseif ~isempty(fail)
+            outcome=['\Delta_{' num2str(fail) '}=' latex(minors(fail)) '\leq 0'];
+        else
+            error('Undecidable signs.')
+        end
+        C{end+1}=[name '=' latex(z) ':\quad ' outcome]; %#ok<AGROW>
+        L{end+1}=[gainText(name,lo,hi) ':\quad ' name '=' latex(z) '\ \Rightarrow\ ' outcome]; %#ok<AGROW>
+    end
+    ix=find(stable);
+    ranges=[reshape(bounds(ix),[],1) reshape(bounds(ix+1),[],1)];
+    pos=ranges;
+    if ~isempty(pos)
+        pos=pos(isAlways(pos(:,2)>0,'Unknown','error'),:);
+        if ~isempty(pos),pos(isAlways(pos(:,1)<0,'Unknown','error'),1)=sym(0);end
+    end
+    r.resultLines=gainRanges(name,ranges);
+    if ~isequal(pos,ranges)
+        r.resultLines=[r.resultLines {'#If the gain must be positive'} gainRanges(name,pos)];
+    end
+    if vary
+        r.resultLines=[{'!These open ranges retain the original order. Check values that lower the degree separately.'} r.resultLines];
+        C{end+1}='!At a zero of the leading coefficient, substitute into the original polynomial and check the new order.';
+    end
+    r.resultLines{end+1}='!At a fixed-order boundary, at least one mode fails to decay. Check the roots before calling it marginal.';
+    r.checks=C;r.graphs={'Stable gain ranges'};r.ranges=ranges;r.edges=edges;
+    result.intervals=ranges;result.positive=pos;result.status='Exact';r.verified=true;
+catch
+    % Never promote a numerical root list or an undecidable sign to proof.
+    r.resultLines={'!Exact range inconclusive. Use Working to intersect the strict determinant conditions by hand.'};
+    r.checks={'#Inconclusive','!The symbolic calculation could not certify all real roots and signs. Try a fixed gain to check one case.'};
+end
+if ~isempty(own) && strlength(strip(string(own)))>0
+    z=regexprep(char(string(own)),['^\s*' char(k) '\s*=\s*'],'');
+    point=l6expr(z,'test gain');
+    if ~isempty(symvar(point)),error('Enter one real gain value, e.g. %s=4, or leave the check blank.',char(k));end
+    single=expand(subs(q,k,point));
+    r.preview{end+1}=[name '=' latex(point)];
+    if ~has(single,s)
+        block={'#Test gain',['Q=' latex(single)],'!The order vanishes. This value does not define a dynamic characteristic polynomial.'};
+    else
+        [test,~,fixed]=analyse('hurwitz',single);
+        result.test=test;
+        block={'#Test gain',[name '=' latex(point) ',\qquad Q(s)=' latex(single)],...
+            ['!Order ' num2str(test.order) '   /   ' test.stability],l6list(test.poles,'p',fixed.approximate)};
+    end
+    r.resultLines=[r.resultLines block];r.checks=[block r.checks];
+end
+r.steps=[L {'#Strict stability'} r.resultLines];
+end
+
+function rootsOut=gainRoots(poly,k)
+% Resolve factors separately so repeated roots and even powers are retained
+% as excluded boundaries, even if the sign is identical on the two sides.
+rootsOut=sym([]);factors=factor(poly,k);
+for i=1:numel(factors)
+    f=factors(i);if ~has(f,k),continue;end
+    c=coeffs(f,k,'All');n=numel(c)-1;
+    if n==1
+        z=-c(2)/c(1);
+    elseif n==2
+        disc=simplify(c(2)^2-4*c(1)*c(3));
+        if isAlways(disc<0,'Unknown','false'),continue;end
+        z=(-c(2)+[1 -1]*sqrt(disc))/(2*c(1));
+    else
+        z=solve(f==0,k,'MaxDegree',2);
+        if numel(z)~=n,error('Unverified number of roots.');end
+    end
+    for j=1:numel(z)
+        root=simplify(z(j));
+        if isAlways(imag(root)~=0,'Unknown','false'),continue;end
+        if ~isAlways(imag(root)==0,'Unknown','false') || ...
+                ~isAlways(simplify(subs(f,k,root))==0,'Unknown','false')
+            error('Unverified real boundary.')
+        end
+        rootsOut(end+1)=root; %#ok<AGROW>
+    end
+end
+end
+
+function lines=gainRanges(name,ranges)
+if isempty(ranges),lines={'!No strictly stable gain in this domain.'};return;end
+lines=cell(1,size(ranges,1));
+for i=1:size(ranges,1),lines{i}=gainText(name,ranges(i,1),ranges(i,2));end
+if numel(lines)>1,lines=[{'!Any one of these open intervals works.'} lines];end
+end
+
+function txt=gainText(name,a,b)
+if isequal(a,-sym(inf))
+    if isequal(b,sym(inf)),txt=[name '\in\mathrm{R}'];else,txt=[name '<' latex(b)];end
+elseif isequal(b,sym(inf))
+    txt=[name '>' latex(a)];
+else
+    txt=[latex(a) '<' name '<' latex(b)];
+end
 end
 
 function [v,L,ok,approx]=l6roots(P)
@@ -1186,6 +1406,24 @@ fs=round(11*scale);
 cla(ax,'reset');ax.Toolbar.Visible='off';disableDefaultInteractivity(ax)
 hold(ax,'on');ax.Color=white;ax.XColor=ink;ax.YColor=ink;
 ax.FontSize=fs;ax.GridColor=ink;ax.GridAlpha=.13;grid(ax,'on')
+if isfield(r,'gain')
+    cut=double(r.edges);
+    limits=l6span([0 cut],.23);
+    xlim(ax,limits);ylim(ax,[-1 1]);ax.YTick=[];
+    plot(ax,limits,[0 0],'Color',grey,'LineWidth',1.2)
+    for j=1:size(r.ranges,1)
+        ends=double(r.ranges(j,:));ends(1)=max(ends(1),limits(1));ends(2)=min(ends(2),limits(2));
+        plot(ax,ends,[0 0],'Color',teal,'LineWidth',5)
+    end
+    if ~isempty(cut)
+        plot(ax,cut,zeros(size(cut)),'o','MarkerSize',8,'LineWidth',1.5,'Color',rust,'MarkerFaceColor',white)
+    end
+    xlabel(ax,char(r.gain),'Interpreter','none')
+    if isempty(r.ranges),label='No strictly stable full-order range';
+    else,label='Teal = strictly stable at full order';end
+    title(ax,label,'Color',ink)
+    return
+end
 if r.isValue
     % Resolve the shortest oscillations while displaying the slower tail.
     p=double(r.poles(:)); rates=real(p); freq=max([0;abs(imag(p))]);
@@ -1545,7 +1783,7 @@ f.lecture='LT7';
 f.labels={'G(s) or ODE at rest','Input u(t)   /   blank for impulse','My h(t) or output   /   optional'};
 f.heights=[85 52 56];
 f.hint='Enter a transfer or one equation per line, e.g. y''+4*y=2*u(t). All initial values at 0 minus are zero.';
-f.note=['Numeric, order up to 4. Blank input finds h. For strictly proper G use a formula (1 for step) ' ...
+f.note=['Numeric, order up to 4. Blank input finds h. For proper G use a formula (1 for step) ' ...
     'or one piece per line, e.g. t+2 | 0 | 1 or t+2, 0 <= t < 1. Also abs(t) <= 1. Only t >= 0. Gaps are zero.'];
 f.demo={'2*y''+7*y=3*u(t)','',''};
 f.presets={'Impulse from equation','Response to input','Direct path'};
@@ -1566,9 +1804,7 @@ if ode,mode='ode';end
 G=simplifyFraction(sys.G);s=sym('s');t=sym('t');
 if sys.order>4,error('Use a reduced order up to four here. Higher orders can be checked in Poles and zeros.');end
 D=limit(G,s,inf);proper=simplifyFraction(G-D);
-if given && ~isequal(D,sym(0))
-    error('This transfer has an instantaneous path. Clear input to find h. For a signal, add D times the input to the convolution with the ordinary part.')
-end
+direct=~isequal(D,sym(0));
 pre=sys.preview;
 pre=pre(~startsWith(pre,'!Reduced input-output'));
 pre{2}='!Causal LTI at rest at 0 minus. Time in seconds. Check cancelled internal modes separately.';
@@ -1614,12 +1850,28 @@ if ode
 end
 a=h;target=G;letter='h';c=[];
 if given
+    % Only the ordinary tail goes into the integral. The user checks x,
+    % so compare with G*U rather than with the integral alone.
+    checkTail=own;
+    if direct,checkTail=[];end
     try
-        [a,cw,c]=LaplaceTransform('convolution',input,y,own);
+        [a,cw,c]=LaplaceTransform('convolution',input,y,checkTail);
     catch err
         error('Input or answer for convolution. %s',err.message)
     end
-    r.u=c.f;r.U=c.F;target=c.product;r.X=target;r.x=a;
+    r.u=c.f;r.U=c.F;target=c.product;
+    if direct
+        target=simplify(G*c.F);
+        tail=a;
+        a=simplify(D*c.f+tail,'Steps',8);
+        c.full=a;
+        check=simplify(D*c.F+c.product-target);
+        r.checks=[{'#Direct path and memory', ...
+            ['D U(s)+(G(s)-D)U(s)-X(s)=' irTex(check)], ...
+            '!A jump in the input produces an immediate jump of D times that size. The ordinary convolution is continuous.'} r.checks];
+        r.verified=r.verified && isAlways(check==0,'Unknown','false');
+    end
+    r.X=target;r.x=a;
     pre=[pre {['u(t)=' irTex(c.f) ',\qquad U(s)=' irTex(c.F)],...
         't\geq 0,\qquad 0\leq\tau\leq t'}];
     for k=1:numel(c.readF)
@@ -1628,23 +1880,40 @@ if given
     ix=find(startsWith(c.preview,'#Switch times') | strcmp(c.preview,'#Your entry for comparison'),1);
     if ~isempty(ix),pre=[pre c.preview(ix:end)];end
     r.answer=[{'#Response to the entered input',['x(t)=' irTex(a)]} r.answer];
-    steps=[steps {'#Drive the system','x(t)=\int_0^t u(\tau)h(t-\tau)\,d\tau',...
-        ['X(s)=G(s)U(s)=' irTex(target)],...
-        '!Here x denotes the final output. In the integral below f is the input and g is h.'} cw];
-    r.graphs=[r.graphs {'Output x(t)','Input and impulse overlap'}];
+    if direct
+        r.answer=[r.answer(1:2) {['D=' irTex(D)],...
+            '!The direct term follows the input immediately. Only the ordinary tail contributes to the integral.'} r.answer(3:end)];
+        steps=[steps {'#Drive the system','x(t)=D u(t)+(u*h_r)(t)',...
+            '\delta*u=u,\qquad (u*h_r)(t)=\int_0^t u(\tau)h_r(t-\tau)\,d\tau',...
+            ['D u(t)=' irTex(D*c.f)],...
+            '!In the integral below f is the input and g is the ordinary part of h.'} cw ...
+            {'#Add the direct path',['x(t)=\left(' irTex(D*c.f) '\right)+\left(' irTex(tail) '\right)'],...
+            ['x(t)=' irTex(a)],['X(s)=G(s)U(s)=' irTex(target)]}];
+        r.graphs{end+1}='Output x(t)';
+        if ~isequal(y,sym(0)),r.graphs{end+1}='Input and regular tail overlap';end
+    else
+        steps=[steps {'#Drive the system','x(t)=\int_0^t u(\tau)h(t-\tau)\,d\tau',...
+            ['X(s)=G(s)U(s)=' irTex(target)],...
+            '!Here x denotes the final output. In the integral below f is the input and g is h.'} cw];
+        r.graphs=[r.graphs {'Output x(t)','Input and impulse overlap'}];
+    end
     r.checks=[c.checks r.checks];r.verified=r.verified && c.verified;
     if ~strcmp(c.comparison,'Not entered'),r.comparison=c.comparison;end
-elseif ~isempty(own) && strlength(strip(string(own)))>0
+    letter='x';
+end
+if (~given || direct) && ~isempty(own) && strlength(strip(string(own)))>0
     try
         [proposed,~,m]=LaplaceTransform('forward',own);
+        if given && hasSymType(m.input,'dirac'),error('Use an ordinary output for an ordinary input.');end
         if any(string(symvar(m.input))~="t",'all'),error('Use t and numerical constants.');end
     catch err
-        error('Check the proposed impulse response. %s',err.message)
+        error('Check the proposed %s(t). %s',letter,err.message)
     end
     pre=[pre {'#Your entry for comparison',[letter '_{\mathrm{you}}(t)=' irTex(m.input)]} m.preview(3:end)];
     residual=simplify(proposed-target);
-    [r.comparison,reason]=judge(residual,proposed,target);
-    r.checks=[{['#Your answer   /   ' r.comparison],['\mathcal{L}\{h_{\mathrm{you}}\}-G=' irTex(residual)],['!' reason]} r.checks];
+    [r.comparison,reason]=judge(residual,proposed,target,true);
+    transformName='G';if given,transformName='X';end
+    r.checks=[{['#Your answer   /   ' r.comparison],['\mathcal{L}\{' letter '_{\mathrm{you}}\}-' transformName '(s)=' irTex(residual)],['!' reason]} r.checks];
 end
 work=strrep(work,'The plot shows the highest power with unit scaling. Lower powers and amplitudes depend on residues.','The impulse plot uses the actual amplitudes from the inverse.');
 steps=[steps work];r.checks=[r.checks sys.checks];
@@ -1691,7 +1960,12 @@ switch name
         xlabel(ax,'Time t (s)');ylabel(ax,'Signed impulse area')
     otherwise
         if strcmp(name,'Output x(t)')
-            c.plot(ax,1,scale);title(ax,'Zero-state response');ylabel(ax,'x(t)')
+            if isfield(c,'full')
+                c.plotOutput(ax,scale,c.full)
+            else
+                c.plot(ax,1,scale)
+            end
+            title(ax,'Zero-state response');ylabel(ax,'x(t)')
         else
             c.plot(ax,2,scale)
         end
@@ -1725,7 +1999,7 @@ if any(string(symvar(h))~="t",'all'),error('Give the measured h(t) with known co
 % An unrelated workspace assumption on k must not exclude valid roots.
 old=assumptions(k);
 if ~isempty(old)
-    cleanup=onCleanup(@()l6restore(k,old)); %#ok<NASGU>
+    cleanup=onCleanup(@()l6restore(k,old));
     assume(k,'clear')
 end
 [ng,dg]=idRatio(G,s,k,'G(s)');
@@ -1815,14 +2089,14 @@ if uncertain
     r.fit='Inconclusive';r.answer{end+1}='!A complete list of valid real values could not be established. See Working.';
 elseif isempty(a)
     r.fit='No fit';r.answer{end+1}='!No real parameter matches this exact measurement. Check the return sign and the measured signal.';
-elseif numel(a)==1
+elseif isscalar(a)
     r.fit='Unique';r.verified=true;
 else
     r.fit='Multiple';r.verified=true;
     r.answer{end+1}='!Several real values match. The impulse response alone cannot select one.';
 end
 for j=1:numel(a)
-    r.answer{end+1}=[name '=' latex(a(j))]; %#ok<AGROW>
+    r.answer{end+1}=[name '=' latex(a(j))];
 end
 r.answer{end+1}=['M(s)=' latex(M)];
 r.status=r.fit;

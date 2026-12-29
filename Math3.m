@@ -66,9 +66,14 @@ previewBtn.Visible='off';previewBtn.Tooltip='Read the expression as mathematics 
 go=btn(actions,'Solve',@solve,teal,white,'solve');go.FontSize=16;
 out=uigridlayout(layout,[4 1],'Padding',[14 12 14 12],'RowSpacing',9,...
     'RowHeight',{34,36,32,'1x'},'BackgroundColor',white);
-head=uigridlayout(out,[1 3],'Padding',[0 0 0 0],'ColumnSpacing',6,...
-    'ColumnWidth',{'1x',84,54},'BackgroundColor',white);
+head=uigridlayout(out,[1 4],'Padding',[0 0 0 0],'ColumnSpacing',6,...
+    'ColumnWidth',{'1x',126,84,54},'BackgroundColor',white);
 state=note(head,'',15,teal,true);state.Tag='status';
+copyResult=uidropdown(head,'Items',{'Copy result...'},'ItemsData',0,'Value',0,...
+    'Tag','copyResult','FontSize',13,'FontColor',teal,'BackgroundColor',white,...
+    'ValueChangedFcn',@copyExpression,'Enable','off',...
+    'Tooltip','Choose an expression to copy. Paste it into the next task. Keep the original domain and ROC.');
+copies=cell(0,2);
 editBtn=btn(head,'Inputs',@(~,~)toggle(true),gray,ink,'edit');
 larger=btn(head,'A +',@scale,gray,ink,'scale');larger.Tooltip='Toggle larger equations and explanations.';
 tabs=uigridlayout(out,[1 4],'Padding',[0 0 0 0],'ColumnSpacing',6,...
@@ -88,6 +93,8 @@ summary=[]; view=1;section=1; fs=14; busy=false; narrow=false;
 cache=containers.Map('KeyType','char','ValueType','double');
 widthUsed=0;heightUsed=0;showForm=true;message=''; 
 drafts=containers.Map('KeyType','char','ValueType','any');
+% Cache solved reports only for this window. A draft can outlive its report.
+reports=containers.Map('KeyType','char','ValueType','any');
 key='';controls={};fields=[];spec=[];presets=[];
 win.Visible='on';drawnow
 win.SizeChangedFcn=@resize;
@@ -222,7 +229,7 @@ switchSubject([],[])
         req.Layout.Row=row+1;req.Layout.Column=[1 2];
         busy=false;
         toggle(true)
-        if isKey(drafts,key),fill(drafts(key));else,fill(spec.demo);end
+        if isKey(drafts,key),fill(drafts(key),true);else,fill(spec.demo);end
     end
     function configureActions()
         canPreview=available && isfield(spec,'inputFirst') && spec.inputFirst;
@@ -235,10 +242,11 @@ switchSubject([],[])
     end
     function dirty(~,~)
         if ~available || busy || (isempty(summary) && isempty(message) && startsWith(state.Text,'Edited')),return;end
+        if isKey(reports,key),remove(reports,key);end
         summary=[];message='';state.Text='Edited    /    press Solve';state.FontColor=muted;
         show(1,1)
     end
-    function fill(vals)
+    function fill(vals,restore)
         for j=1:numel(controls)
             if isa(controls{j},'matlab.ui.control.DropDown')
                 controls{j}.Value=char(vals{j});
@@ -247,6 +255,15 @@ switchSubject([],[])
             end
         end
         summary=[];message='';state.Text='Ready    /    press Solve';state.FontColor=teal;
+        if nargin>1 && restore && isKey(reports,key)
+            saved=reports(key);
+            if isequal(saved.values,readForm())
+                summary=saved.report;
+                state.Text=char(summary.status);state.FontColor=verdictColor(state.Text);
+            end
+        elseif isKey(reports,key)
+            remove(reports,key);
+        end
         drawnow
         if ~isvalid(win),return;end
         scroll(fields,'top');show(1,1)
@@ -268,9 +285,9 @@ switchSubject([],[])
             else
                 form.Visible='off';out.Visible='on';layout.ColumnWidth={0,'1x'};
             end
-            editBtn.Visible='on';head.ColumnWidth={'1x',64,46};
+            editBtn.Visible='on';head.ColumnWidth={'1x',118,64,46};
         else
-            form.Visible='on';out.Visible='on';editBtn.Visible='off';head.ColumnWidth={'1x',0,50};
+            form.Visible='on';out.Visible='on';editBtn.Visible='off';head.ColumnWidth={'1x',144,0,50};
             layout.ColumnWidth={max(322,min(388,round(.315*win.Position(3)))),'1x'};
         end
     end
@@ -295,6 +312,8 @@ switchSubject([],[])
     function solve(src,~)
         if busy || ~available,return;end
         previewOnly=isequal(src,previewBtn);
+        if isKey(reports,key),remove(reports,key);end
+        copyResult.Enable='off';
         previewBtn.Enable='off';
         busy=true;summary=[];win.UserData=[];message='';subject.Enable='off';demoBtn.Enable='off';tool.Enable='off';mode.Enable='off';go.Enable='off';go.Text='Calculating...';
         state.Text='Calculating...';state.FontColor=muted;
@@ -312,9 +331,10 @@ switchSubject([],[])
                 state.Text='Edited    /    press Solve';state.FontColor=muted;
             else
                 summary=s;
-                state.Text=char(s.status);state.FontColor=teal;
-                if contains(lower(state.Text),'incorrect'),state.FontColor=red;
-                elseif contains(lower(state.Text),'inconclusive'),state.FontColor=muted;end
+                if ~previewOnly
+                    reports(key)=struct('values',{values},'report',s);
+                end
+                state.Text=char(s.status);state.FontColor=verdictColor(state.Text);
             end
         catch err
             if ~isvalid(win),return;end
@@ -330,11 +350,40 @@ switchSubject([],[])
         end
     end
 
+    function col=verdictColor(label)
+        col=teal;
+        if contains(lower(label),{'incorrect','mismatch'}),col=red;
+        elseif contains(lower(label),{'inconclusive','unverified','direct only'}),col=[.60 .34 0];
+        elseif contains(lower(label),'numerical'),col=[.08 .36 .67];
+        end
+    end
+    function copyExpression(~,~)
+        pick=copyResult.Value;copyResult.Value=0;
+        if busy || pick==0 || pick>size(copies,1),return;end
+        try
+            clipboard('copy',copies{pick,2});
+            copyResult.Items{1}='Copied';
+        catch
+            uialert(win,'Windows could not copy the expression. Please try again.','Clipboard unavailable');
+        end
+    end
+    function offerResults()
+        copies=cell(0,2);
+        if ~isempty(summary)
+            copies=expressionsForCopy(summary,solver,mode.Value);
+        end
+        copyResult.ItemsData=[];
+        copyResult.Items=[{'Copy result...'} reshape(copies(:,1),1,[])];
+        copyResult.ItemsData=0:size(copies,1);
+        copyResult.Value=0;copyResult.Enable=~isempty(copies);
+        state.Tooltip=state.Text;
+    end
     function show(whichView,number)
         if busy || ~isvalid(win),return;end
         busy=true;
         delete(page.Children)
         win.UserData=summary;
+        offerResults()
         if isempty(summary),whichView=1;end
         view=whichView;
         for i=1:4
@@ -424,6 +473,72 @@ switchSubject([],[])
                 (abs(win.Position(3)-widthUsed)>2 || abs(win.Position(4)-heightUsed)>2)
             resize([],[])
         end
+    end
+end
+
+function pairs=expressionsForCopy(r,solver,task)
+% Copy algebra, never a formatted TeX label or a sampled graph.
+pairs=cell(0,2);
+if isfield(r,'reuse')
+    for k=1:size(r.reuse,1),put(r.reuse{k,1},r.reuse{k,2});end
+end
+if isequal(solver,@Math3Algebra) && isfield(r,'result') && ~isfield(r,'intervals')
+    if iscell(r.result)
+        for k=1:numel(r.result),put(sprintf('Result %d',k),r.result{k});end
+    else
+        put('Result',r.result);
+    end
+elseif isequal(solver,@FourierTransform)
+    if isfield(r,'generic') && r.generic,return;end
+    switch task
+        case {1,2,3,4,5,7,8,11,12}
+            name='F(w)';
+            if task==5,name='G(w)';elseif task==7,name='H(w)';elseif task==12,name='Output spectrum';end
+            getField(r,'F',name);
+            pickFields(r,{'re','im','magnitude','phase','U','V','density','Et','Ew'},...
+                {'Real part','Imaginary part','Magnitude','Phase (rad)','U(w)','V(w)','Energy density','E (time)','E (frequency)'});
+        case 6
+            getField(r,'g','g(t)');
+        case 10
+            pickFields(r.result,{'E','P'},{'Energy','Power'});
+        case {13,14,15}
+            a=r.result;
+            label='G(jw)';if task==13,label='F(w)';end
+            pickFields(a,{'G','F','h','magnitude','phase'},{'G(s)',label,'h(t)','Gain','Phase (rad)'});
+            if isfield(a,'input') && isstruct(a.input)
+                pickFields(a.input,{'U','Y','outputMagnitude','y'},{'U(w)','Y(w)','Output magnitude','Steady y(t)'});
+            end
+    end
+end
+    function pickFields(data,keys,titles)
+        for j=1:numel(keys),getField(data,keys{j},titles{j});end
+    end
+    function getField(data,field,name)
+        if isfield(data,field),put(name,data.(field));end
+    end
+    function put(name,value)
+        if isempty(value) || ~(isa(value,'sym') || isnumeric(value) || ischar(value)),return;end
+        if isa(value,'sym') && ~isscalar(value)
+            rows=cell(1,size(value,1));
+            for row=1:size(value,1)
+                entries=arrayfun(@char,value(row,:),'UniformOutput',false);
+                rows{row}=strjoin(entries,', ');
+            end
+            raw=['[' strjoin(rows,'; ') ']'];
+        elseif isnumeric(value),raw=mat2str(value,16);
+        else,raw=char(value);
+        end
+        if strcmp(name,'Phase (rad)') && contains(raw,'piecewise(') && isfield(r,'F') && ~isempty(r.F)
+            name='Phase (nonzero)';
+            if isfield(r,'re'),x=r.re;y=r.im;else,x=real(r.F);y=imag(r.F);end
+            raw=['atan2(' char(y) ',' char(x) ')'];
+        end
+        if contains(raw,{'NaN','undefined','RootOf','int(','limit(','ilaplace('}),return;end
+        raw=regexprep(raw,'(?<=[0-9])i\>','*j');
+        raw=regexprep(raw,'\<i\>','j');
+        raw=regexprep(raw,'\<heaviside\(','H(');
+        raw=regexprep(raw,'\<dirac\(','delta(');
+        pairs(end+1,:)={char(name),raw};
     end
 end
 

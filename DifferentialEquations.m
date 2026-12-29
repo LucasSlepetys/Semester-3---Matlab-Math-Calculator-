@@ -120,6 +120,8 @@ if i<=2
     else
         [~,work,s]=deEvents(v{1},ic,v{4},v{5},v{6});
     end
+    report.reuse={'X(s)',s.X;'F(s)',s.F};
+    if ~s.periodic,report.reuse(end+1,:)={'x(t), t >= 0',s.solution};end
     report.answer={'#System response',s.answer};
     report.working=work(1:end-numel(s.checks));
     report.checks=[{'#Regular input'} intervalLines('f',s.inputs,s.starts) ...
@@ -135,13 +137,15 @@ if i<=2
     report.plot=@(ax,k,scale)dePlot(ax,s,k,scale);
 else
     if i==3
-        [~,~,s]=derivativeCore(v{4},v{1},ic,v(5:6),v{7});
+        [response,~,s]=derivativeCore(v{4},v{1},ic,v(5:6),v{7});
+        report.reuse={'x(t), t >= 0',response;'X(s)',s.X;'Du(t)',s.D};
         report.answer=[{'#System response'} s.resultLines ...
             {'!Each branch starts at its right limit. See Working for the complete forcing.'}];
         report.graphs={'Input u(t)','Ordinary derivative','Impulse areas','Ordinary forcing','Forcing impulses','Response x(t)'};
         if s.ode.order==2,report.graphs{end+1}='Rate of change';end
     else
         [~,~,s]=derivativeCore(v{1},[],[],[],v{2});
+        report.reuse={'Du(t)',s.D};
         report.answer=[{'#Generalized derivative',['Du(t)=' l4tex(s.D)]} s.resultLines ...
             {'!g gives the ordinary slopes. J lists the impulses by signed area.'}];
         report.graphs={'Input u(t)','Ordinary derivative','Impulse areas'};
