@@ -8,7 +8,7 @@
 
 `1-abs(t), -1 <= t < 1` and `1-abs(t) | -1 | 1` both use $[-1,1)$. The condition in `1-abs(t), abs(t) <= 1` includes both endpoints. Use `<` on one side of a shared boundary.
 
-| FT1–FT7 · Topic → task | Enter | Result | Main limit |
+| FT1–FT8 · Topic → task | Enter | Result | Main limit |
 | --- | --- | --- | --- |
 | Continuous Fourier → Transform by intervals | One `formula, condition` per line, cutoff or `Inf`, optional F | Exact FT, signed area, symmetry, inverse integral, pulse zeros and plots | Real signals. Each term is a polynomial through degree 2 times an exponential. Tails must decay. |
 | Continuous Fourier → Cartesian spectrum | F(w), plot limit, optional real and imaginary parts | Real and imaginary coefficients, symmetry and plots. **Working** shows the conjugate, products, $j^2$ and collected terms for short complex fractions. | Ordinary spectra only. Enter Im without j. |
@@ -27,6 +27,43 @@
 | Continuous Fourier → Frequency response | Same model, optional tone, time pieces or U(w), system transformation and plot limit | Gain, phase, DC and high-frequency limits, steady output or output spectrum | Same model limit. Positive T = RC for a first-order filter alone. Up to 16 numeric tone or DC terms. |
 | Discrete Fourier → DFT from samples | Real or complex row, or f(t) with T and N. Optional k and proposed X | DFT by definition or MATLAB FFT, checks and code | Starts at zero. Physical frequencies require T or fs. |
 | Discrete Fourier → Inverse DFT from spectrum | Raw complex row starting at DC. Optional n, T and proposed x | IDFT by definition or MATLAB IFFT, checks and code | Requires complex coefficients including phase. Magnitude alone is insufficient. |
+| Discrete Fourier → Nyquist and aliasing | Band edge, sampling rate or interval, optional tone and proposed alias | Nyquist rate and interval, sampling regime and folded cosine frequency | A single tone cannot establish the bandwidth of a whole signal. |
+| Discrete Fourier → Estimate and compare F(w) | Samples, f(t) with N, or raw X[k]. Enter T or fs and optional F(w) | Continuous FT estimates, comparison table and plots | Starts at zero. A finite record alone cannot identify the original signal uniquely. |
+
+> [!tip]- FT8 · Nyquist and aliasing
+> Enter the **band edge** $f_m$ (upper frequency limit), then the **sampling rate** $f_s$ or interval $T$. Leave the edge blank if unknown or enter `Inf` for unbounded bandwidth. Leave sampling blank for the Nyquist threshold alone.
+>
+> The optional **tone** and **proposed cosine alias** use the same units as the edge, **Hz** or **rad/s**. Choose the sampling units separately from **Rate (Hz)**, **Interval (s)** or **Rate (rad/s)**.
+>
+> | Example | Band edge | Sampling | Tone |
+> | --- | --- | --- | --- |
+> | Demo | 18 Hz | 50 Hz | 13 Hz |
+> | Aliasing - folded tone | 34 Hz | 40 Hz | 33 Hz |
+> | Nyquist - boundary | `12*pi` rad/s | `1/12` s | Blank |
+>
+> Use the strict course condition $f_s>2f_m$ for ideal recovery. At equality the copies touch and a tone at the edge can lose phase information.
+>
+> [[FT8 - Sampling, Aliasing and the Nyquist-Shannon Theorem (corrected).pdf#page=6|Spectral copies p. 6]] · [[FT8 - Sampling, Aliasing and the Nyquist-Shannon Theorem (corrected).pdf#page=10|Aliasing pp. 10–11]] · [[FT8 - Sampling, Aliasing and the Nyquist-Shannon Theorem (corrected).pdf#page=12|Nyquist pp. 12–15]] · [[Table of Formulas_Math3 2026.pdf#page=13|Teacher p. 13]].
+
+> [!tip]- FT8 · Estimate and compare F(w)
+> Choose **DFT by definition + FFT check** or **FFT - MATLAB fft(x)** for samples or a formula. For a full complex DFT starting at DC, select **Use given raw DFT X[k]**. Paste the unscaled row from **DFT from samples → Copy result... → Spectrum X[k]**.
+>
+> Enter the data, optional zero-based `k`, then `T` in seconds or `fs=20` for 20 Hz. Leave **F(w)** blank for estimates only, or paste it from **Transform by intervals → Copy result... → F(w)**. Set **N** only for a time formula. The optional answer checks your $T X[k]$.
+>
+> Presets replace the inputs and keep **Method**. Select DFT or FFT for these examples.
+>
+> | Preset | Time formula | k | T (s) | Known F(w) | N |
+> | --- | --- | --- | --- | --- | --- |
+> | Sampling - damped pulse | `3*exp(-4*t), t >= 0` | `0,1` | `1/20` | `3/(4+j*w)` | 8 |
+> | Sampling - finite gate | `2, 0 <= t < 1` | `0,2` | `1/4` | `2*exp(-j*w/2)*sinc(w/2)` | 8 |
+>
+> Sampling starts at $t=0$ with $H(0)=1$. Course `sinc(x)` means $\sin(x)/x$ with value 1 at zero. Use **Preview** to check grouping before **Solve**.
+>
+> **DFT matches FFT** checks the discrete calculation. For the continuous approximation, open **Working → Lecture bins**. Percentage error compares magnitudes and is undefined for a zero reference.
+>
+> **Graphs → Magnitude by k** uses $\omega_k=k\Delta\omega$. **Magnitude by signed frequency** uses $\omega_k=(k-N)\Delta\omega$ for $k>N/2$. With 16 samples, bin 15 sits one step left of zero. Compare the orange estimate $T\lvert X[k]\rvert$ with the teal reference $\lvert F(\omega_k)\rvert$ at that frequency.
+>
+> [[FT8 - Sampling, Aliasing and the Nyquist-Shannon Theorem (corrected).pdf#page=17|FT estimation pp. 17–18]] · [[Table of Formulas_Math3 2026.pdf#page=12|Teacher p. 12]] · [[Table of Formulas_Math3 2026.pdf#page=13|p. 13]]. [[FT8 - Practice.pdf#page=1|Practice p. 1]] repeats [[FT8 - Sampling, Aliasing and the Nyquist-Shannon Theorem (corrected).pdf#page=24|slide 24]]. Attempt it once. [[FT8 - Sampling, Aliasing and the Nyquist-Shannon Theorem (corrected).pdf#page=29|Slide 29]] has two short conversion questions.
 
 **FT7 · Choose the method** · Under **Discrete Fourier**, pick the task, select **Method** above the first input, enter your data and press **Solve**. You can switch methods and press **Solve** again using the same inputs.
 

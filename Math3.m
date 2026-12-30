@@ -11,7 +11,7 @@ function Math3(subjectCode,startTool)
 % Extend subjectCatalog below as topics become available. One topic
 % module serves a family of calculations and provides:
 %   f('@modes')                    -> cell array of visible task names
-%   f('@form',index)              -> field and demo specification
+%   f('@form',index)              -> field and demo specification 
 %   f('@solve',index,values)      -> report with answer, preview, working,
 %                                    checks, graphs, plot and status
 %   [a,steps,r] = f(mode,...)     -> calculation without a window

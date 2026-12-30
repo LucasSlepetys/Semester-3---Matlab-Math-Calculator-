@@ -3,12 +3,14 @@
 **Ctrl+click** [Math3.m](file:///C:/Users/lucas/OneDrive/Desktop/Obsidian%20Vault/Mathematics%203/MATLAB/Math3.m) → **Run**. Choose **subject → topic → task** in the same window.
 
 - **[[Laplace-MATLAB-Guide|Laplace Transform]]** · [[Laplace - Math 3 - Formula Sheet|Formulas]] · 26 tasks available
-- **[[Fourier-MATLAB-Guide|Fourier Transform]]** · [[Fourier - Math 3 - Formula Sheet|Formulas]] · 17 tasks available · FT1–FT7
+- **[[Fourier-MATLAB-Guide|Fourier Transform]]** · [[Fourier - Math 3 - Formula Sheet|Formulas]] · 19 tasks available · FT1–FT8
 - **[[Vector Calculus-MATLAB-Guide|Vector Calculus]]** · [[Vector Calculus - Math 3 - Formula Sheet|Formulas]] · No tasks yet · Next up VC1
 - **General → Symbolic algebra → Rewrite expression** · Enter a formula, equation, time pieces or vector. Use **Preview** to check the math. **Solve** shows the input, result and copyable MATLAB commands.
 - **General → Symbolic algebra → Plot 2D function** · Enter a function, select a range and press **Solve**. **Expression** shows what MATLAB read. **Graphs** lets you zoom and compare curves.
 
 **FT7 · Fourier Transform → Discrete Fourier** · Choose **DFT from samples** or **Inverse DFT from spectrum**. Keep the default **Method** for written steps and an automatic numerical check, or select **FFT** or **IFFT** if requested. Enter the row and press **Solve**. **Answer** shows the result and commands. **Copy result... → MATLAB code** copies them. No Command Window needed.
+
+**FT8 · Discrete Fourier** · Choose **Nyquist and aliasing** to check a sampling rate or **Estimate and compare F(w)** to estimate a continuous spectrum from samples, a formula or a raw DFT.
 
 **Copy result…** · Choose the expression to put on the clipboard, then paste it into a compatible field. Carry over the support, ROC and excluded values separately. Switch back to an unchanged task to see its solution again. Editing the input clears the old result.
 
