@@ -6,7 +6,7 @@ function Math3(subjectCode,startTool)
 % size belong to this window. All calculations run locally.
 % For direct calls use help LaplaceTransform, help DifferentialEquations
 % help SystemAnalysis, help FourierTransform, help DiscreteFourier or help Math3Algebra.
-% LT, FT and General use Symbolic Math Toolbox.
+% See also help VectorFields. All four subjects use Symbolic Math Toolbox.
 %
 % Extend subjectCatalog below as topics become available. One topic
 % module serves a family of calculations and provides:
@@ -15,6 +15,8 @@ function Math3(subjectCode,startTool)
 %   f('@solve',index,values)      -> report with answer, preview, working,
 %                                    checks, graphs, plot and status
 %   [a,steps,r] = f(mode,...)     -> calculation without a window
+% Optional form fields: operatorTex (short equation), inputWarning(values)
+% (nonblocking text only, also called while editing, no symbolic solving).
 % A row starting with # is a heading, ! marks text, others are LaTeX.
 % Keep the folder and dependencies together. No backup file is required.
 if nargin<1,subjectCode='LT';end
@@ -88,7 +90,11 @@ prev=btn(nav,'Back',@navigate,gray,ink,'back');
 picker=uidropdown(nav,'Items',{'Overview'},'FontSize',13,'BackgroundColor',white,...
     'FontColor',ink,'Tag','section','ValueChangedFcn',@navigate);
 next=btn(nav,'Next',@navigate,gray,ink,'next');
-page=uipanel(out,'BorderType','none','BackgroundColor',white,'Tag','page');
+body=uigridlayout(out,[2 1],'Padding',[0 0 0 0],'RowSpacing',0,...
+    'RowHeight',{0,'1x'},'ColumnWidth',{'1x'},'BackgroundColor',white);
+notice=note(body,'',14,red,true);notice.Tag='inputWarning';notice.Visible='off';
+notice.BackgroundColor=[1 .945 .93];
+page=uipanel(body,'BorderType','none','BackgroundColor',white,'Tag','page');
 summary=[]; view=1;section=1; fs=14; busy=false; narrow=false;
 cache=containers.Map('KeyType','char','ValueType','double');
 widthUsed=0;heightUsed=0;showForm=true;message=''; 
@@ -189,6 +195,8 @@ switchSubject([],[])
         end
         hasExtras=isfield(spec,'presets') && ~isempty(spec.presets);
         heights={'fit'};
+        hasOperator=isfield(spec,'operatorTex') && ~isempty(spec.operatorTex);
+        if hasOperator,heights=[{32} heights];end
         if hasExtras,heights{end+1}=32;end
         for j=order
             if ismember(j-1,pairs),continue;end
@@ -198,8 +206,15 @@ switchSubject([],[])
         fields=uigridlayout(holder,[numel(heights) 2],'RowHeight',heights,...
             'ColumnWidth',{'1x','1x'},'Padding',[0 3 16 8],'RowSpacing',5,...
             'ColumnSpacing',8,'Scrollable','on','BackgroundColor',gray);
+        row=1;
+        if hasOperator
+            op=uilabel(fields,'Text',['$$' spec.operatorTex '$$'],'Tag','operatorTex',...
+                'Interpreter','latex','FontColor',ink,'FontSize',16,...
+                'BackgroundColor',[.835 .933 .922],'HorizontalAlignment','center');
+            op.Layout.Row=row;op.Layout.Column=[1 2];row=row+1;
+        end
         h1=note(fields,char(spec.hint),13,muted,false);
-        h1.Layout.Row=1;h1.Layout.Column=[1 2];row=2;
+        h1.Layout.Row=row;h1.Layout.Column=[1 2];row=row+1;
         presets=[];
         if hasExtras
             extras=[{'Load a preset...'} reshape(spec.presets,1,[])];
@@ -248,11 +263,37 @@ switchSubject([],[])
             actions.ColumnWidth={0,'1x'};actions.ColumnSpacing=0;
         end
     end
-    function dirty(~,~)
-        if ~available || busy || (isempty(summary) && isempty(message) && startsWith(state.Text,'Edited')),return;end
+    function updateWarning(src,event)
+        msg='';
+        if ~isempty(summary) && isfield(summary,'inputWarning')
+            msg=summary.inputWarning;
+        elseif isstruct(spec) && isfield(spec,'inputWarning')
+            vals=readForm();
+            % During ValueChanging, the textbox still holds the previous value.
+            if nargin==2 && ~isempty(event)
+                ix=str2double(extractAfter(src.Tag,'input'));
+                vals{ix}=strjoin(cellstr(string(event.Value)),newline);
+            end
+            msg=spec.inputWarning(vals);
+        end
+        if strcmp(notice.Text,msg) && notice.FontSize==fs,return;end
+        notice.Text=msg;notice.FontSize=fs;
+        if isempty(msg)
+            notice.Visible='off';body.RowHeight={0,'1x'};body.RowSpacing=0;
+        else
+            notice.Visible='on';body.RowHeight={'fit','1x'};body.RowSpacing=6;
+        end
+    end
+    function dirty(src,event)
+        if ~available || busy,return;end
+        if isempty(summary) && isempty(message) && startsWith(state.Text,'Edited')
+            if isfield(spec,'inputWarning'),updateWarning(src,event);end
+            return
+        end
         if isKey(reports,key),remove(reports,key);end
         summary=[];message='';state.Text='Edited    /    press Solve';state.FontColor=muted;
         show(1,1)
+        if isfield(spec,'inputWarning') && ~isempty(event),updateWarning(src,event);end
     end
     function fill(vals,restore)
         for j=1:numel(controls)
@@ -401,6 +442,7 @@ switchSubject([],[])
         busy=true;
         delete(page.Children)
         win.UserData=summary;
+        updateWarning()
         offerResults()
         if isempty(summary),whichView=1;end
         view=whichView;
@@ -582,8 +624,9 @@ catalog(2)=struct('code','FT','title','Fourier Transform',...
     'tools',{{@FourierTransform,@DiscreteFourier}},...
     'note','Use * and ^. Time in s, rate in Hz and w in rad/s. Requires Symbolic Math Toolbox.');
 catalog(3)=struct('code','VC','title','Vector Calculus',...
-    'guide','Vector Calculus-MATLAB-Guide.md','symbolic',false,...
-    'names',{{}},'tools',{{}},'note','Use * for products and ^ for powers. Check coordinates, bounds and orientation.');
+    'guide','Vector Calculus-MATLAB-Guide.md','symbolic',true,...
+    'names',{{'Fields and derivatives'}},'tools',{{@VectorFields}},...
+    'note','Use * and ^. Vectors use [x,y,z]. Symbolic Math Toolbox required.');
 catalog(4)=struct('code','General','title','General',...
     'guide','MATLAB-Guide.md','symbolic',true,...
     'names',{{'Symbolic algebra'}},'tools',{{@Math3Algebra}},...

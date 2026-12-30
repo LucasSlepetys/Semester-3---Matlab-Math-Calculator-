@@ -1,0 +1,2270 @@
+function [a,steps,r]=VectorFields(mode,varargin)
+%VECTORFIELDS  Real Cartesian fields. Run Math3('VC') for the interface.
+% [v,steps,r]=VectorFields('field','[2*x-y,x^2]','[1,2]')
+% g=VectorFields('gradient','x*exp(y)','[1,0]')       % point optional
+% d=VectorFields('gradient','x*exp(y)','[1,0]','[2,3]') % rate along u
+% b=VectorFields('partial','[x*y,y^3]','x,y','[1,2]')  % x first
+% f=VectorFields('potential','[3*x^2,4*y]')          % representative
+% h=VectorFields('levels','x^2+2*y^2','3')           % zero residual
+% a=VectorFields('divcurl','[x*y,y-z,z*x]','[1,2,0]') % a.divergence, a.curl
+% a=VectorFields('divcurl','x^2*y','','Gradient of scalar phi')
+% Inverse trig accepts both arccos(x) and acos(x), in radians.
+% l=VectorFields('laplacian','x^3*y-2*y^2','Laplacian','[1,2]')
+% c=VectorFields('laplacian','[x*y,y*z,x*z]','curl(curl F)')
+% w=VectorFields('maxwell','[x,y,z]','[0,x,0]') % required sources and residuals
+% I=VectorFields('line','x+y','y=x^2','dy','0','2')
+% I=VectorFields('line','[y,2*x]','[0,0] -> [1,2]','F dot dr')
+% Direct calls use the same field order as @form, without demo inputs.
+a=[];steps={};r=[];
+if nargin==0,Math3('VC',@VectorFields);return;end
+names={'Field and point','Contours and level sets','Partial derivatives',...
+    'Gradient and direction','Potential from gradient','Divergence and curl',...
+    'Laplacian and identities','Maxwell equations','Line integrals'};
+keys={'field','levels','partial','gradient','potential','divcurl','laplacian','maxwell','line'};
+if isequal(mode,'@modes'),a=names;return;end
+if isequal(mode,'@form'),a=formVC(varargin{1});return;end
+ui=isequal(mode,'@solve') || isequal(mode,'@preview');
+if ui
+    id=varargin{1};values=varargin{2};
+else
+    if isnumeric(mode),id=mode;else,id=find(strcmpi(mode,keys)|strcmpi(mode,names),1);end
+    values=varargin;
+end
+if ~isscalar(id)||~ismember(id,1:numel(keys)),error('VC:Task','Choose field, levels, partial, gradient, potential, divcurl, laplacian, maxwell or line.');end
+r=calculateVC(id,keys{id},values,isequal(mode,'@preview'));
+if ui,a=r;return;end
+a=r.result;steps=r.working;
+if ~isempty(r.inputWarning),warning('VC:JoinedCoordinates','%s',r.inputWarning);end
+end
+
+function s=formVC(id)
+s.lecture='VC1';s.canPreview=true;
+s.inputWarning=@(v) variableWarningVC(v,id);
+field='Field, e.g. x*y or [x*y, x^2]';scalar='Scalar field, e.g. x^2 + sin(y)';
+pt='Point P (optional)';box='Plot +/-';dim='Coordinates';opts={'Auto','2D (x,y)','3D (x,y,z)'};
+choice='All first and pure second';
+switch id
+    case 1
+        s.labels={field,pt,box,'Your value at P (optional)',dim};s.pairs=2;
+        s.heights=[62 35 35 40 33];s.choices={[],[],[],[],opts};
+        s.operatorTex='\phi(P)\quad\mathrm{or}\quad\mathbf F(P)';
+        s.hint='Evaluate at P or leave P blank for the whole field. Graphs show contours or arrows.';
+        s.presets={'Point value - scalar','Vector and length - 2D','Vector and length - 3D'};
+        s.examples={{'x^2-2*y','[2,-1]','3','','Auto'},...
+            {'[-2*y,x]','[1,2]','4','','Auto'},{'[y-z,z-x,x-y]','[1,0,2]','3','','Auto'}};
+    case 2
+        s.labels={scalar,'Level c (optional)',box,dim};s.pairs=2;
+        s.heights=[64 35 35 33];s.choices={[],[],[],opts};
+        s.operatorTex='\phi(x,y)=c\quad\mathrm{or}\quad\phi(x,y,z)=c';
+        s.hint='Fix c for one level or leave it blank for the family. 3D plots show a labelled slice.';
+        s.presets={'Level lines - affine','Level curves - shifted circles','Level surfaces - spheres'};
+        s.examples={{'2*x-3*y','','4','Auto'},{'(x+1)^2+(y-2)^2','4','5','Auto'},...
+            {'x^2+y^2+(z-1)^2','5','4','Auto'}};
+    case 3
+        s.labels={field,'Differentiate in this order',pt,box,'Your selected derivative (optional)',dim};
+        s.heights=[58 32 34 34 38 32];s.pairs=3;
+        s.choices={[],{choice,'x','y','z','x,x','y,y','z,z','x,y','y,x','x,z','z,x','y,z','z,y'},[],[],[],opts};
+        s.operatorTex='\mathrm{Example}\quad\partial_x\mathbf F=(P_x,Q_x,R_x)';
+        s.hint='Hold other coordinates fixed. For x,y take x first. Select one derivative to check it.';
+        s.presets={'Partial derivatives - vector','Mixed partial - scalar','Second partial - at a point'};
+        s.examples={{'[x^2*y, y*z^2, x+z]',choice,'','3','','Auto'},...
+            {'x*exp(x*y)','x,y','','3','','Auto'},{'[x*y^3,x^2-y]','y,y','[2,1]','3','','Auto'}};
+    case 4
+        s.labels={scalar,pt,'Direction u','Your gradient or rate (optional)',dim,box};
+        s.pairs=[2 5];s.heights=[62 36 36 41 34 34];s.choices={[],[],[],[],opts,[]};
+        s.operatorTex='\nabla\phi\ \mathrm{(vector)}\qquad D_{\hat u}\phi\ \mathrm{(rate)}';
+        s.hint='Leave u blank for the gradient and steepest directions. Enter u for the rate per unit length. Check the corresponding result.';
+        s.presets={'Gradient - at a point','Directional rate - oblique','Gradient - three coordinates'};
+        s.examples={{'x^2+3*y^2','[1,-1]','','','Auto','3'},...
+            {'sin(x)+x*y','[0,2]','[3,4]','','Auto','3'},...
+            {'exp(x-y)*cos(z)','[0,1,pi/3]','','','Auto','3'}};
+    case 5
+        s.labels={'Vector field F = grad phi','Your potential (optional)',box};
+        s.heights=[72 54 34];s.choices={[],[],[]};
+        s.operatorTex='\mathbf F=\nabla\phi\quad\longrightarrow\quad\phi+C';
+        s.hint='Recover a scalar potential in 2D or 3D. Verify by differentiating it. Any constant works.';
+        s.presets={'Recover potential - 2D','Recover potential - 3D','Compatibility - test a field'};
+        s.examples={{'[2*x+y,x+cos(y)]','','3'},{'[y+z,x+2*y,x+3*z^2]','','3'},{'[-2*y,x]','','3'}};
+    case 6
+        s.lecture='VC2';
+        given={'Vector field F','Gradient of scalar phi','Angular velocity x r'};
+        s.labels={'Field, potential or angular velocity',pt,'Given', ...
+            'Your divergence','Your curl',box,dim};
+        s.heights=[47 31 30 34 34 31 31];s.pairs=[4 6];
+        s.choices={[],[],given,[],[],[],opts};
+        s.operatorTex='\nabla\cdot\mathbf F\ \mathrm{(scalar)}\qquad\nabla\times\mathbf F\ \mathrm{(vector)}';
+        s.hint='Use [P,Q] or [P,Q,R]. Change Given for other inputs. Checks optional. In 2D curl can be scalar.';
+        s.presets={'Divergence and curl - 3D','Planar curl - signed','Gradient then divergence','Rotation - axis and curl'};
+        s.examples={{'[x*y+z, y^2-z, x*z+y]','[1,-1,2]',given{1},'','','3','Auto'},...
+            {'[x^2-2*y, 3*x-y]','',given{1},'','','3','Auto'},...
+            {'x^2*y+sin(z)','[2,1,pi/3]',given{2},'','','3','Auto'},...
+            {'[1,-2,2]','',given{3},'','','3','Auto'}};
+    case 7
+        s.lecture='VC3';
+        ops={'Laplacian','div(grad phi)','curl(grad phi)','div(curl F)',...
+            'grad(div F)','curl(curl F)','Vector identity'};
+        s.labels={'Scalar or vector field','Operation',pt,'Your result (optional)',box,dim};
+        s.heights=[54 32 34 36 33 33];s.pairs=[3 5];
+        s.choices={[],ops,[],[],[],opts};
+        s.operatorTex='\Delta\phi=\nabla^2\phi\qquad \Delta\mathbf F=(\Delta P,\Delta Q,\Delta R)';
+        s.hint='Use x^2*y or [x*y,y*z,z*x]. For a general proof of curl(grad) or div(curl), leave the field blank.';
+        s.presets={'Scalar Laplacian','Harmonic test','Curl of a gradient','Divergence of a curl','Vector identity'};
+        s.examples={{'x^3*y-2*y^2',ops{1},'[1,2]','','3','Auto'},...
+            {'exp(x)*cos(y)',ops{1},'','','3','Auto'},...
+            {'sin(x*y)+y*z^2',ops{3},'','','3','Auto'},...
+            {'[x*y^2,sin(z*x),y*z]',ops{4},'','','3','Auto'},...
+            {'[x^2*y,z^2+x*y,x*z^2]',ops{7},'','','3','Auto'}};
+    case 8
+        s=maxwellFormVC(s);return
+    case 9
+        s=lineFormVC(s);return
+    otherwise,error('VC:Task','Unknown task.')
+end
+s.note='P and u use [x,y] or [x,y,z]. Auto includes z when used. Plot +/- is the half-width around P or zero.';
+if id==5,s.note='Use [P,Q] or [P,Q,R]. Check smoothness and holes in the domain. Plot +/- sets the half-width.';end
+if id==6
+    s.note=['Examples for Given are [x*y,y*z,z*x], x*y^2 or constant [1,0,2] for rotation. ' ...
+        'Use [1,2] or [1,2,3] for a point. Plot +/- sets the half-width. Auto counts coordinates.'];
+end
+if id==7
+    s.note='Use [1,2] or [1,2,3] for P. With P, check the value there. Vector identity compares the two formulas for the vector Laplacian. Plot +/- sets the half-width.';
+end
+if id~=5
+    s.note=[s.note ' Pieces, one per line: x+y, -1 <= x < 2 or x+y | -1 | 2 (x). Also abs(x) <= 1.'];
+end
+s.hint=[s.hint ' Presets replace all inputs.'];s.demo=s.examples{1};
+end
+
+function msg=variableWarningVC(v,id)
+% Match whole variable names before simplification, even in a cancelled term.
+% Leave parameters intact. Only the field can have a label on the left.
+msg='';
+if id==3,v{2}='';end  % xy is also valid shorthand for the derivative order
+v{1}=regexprep(v{1},'(?m)^\s*[A-Za-z]\w*(?:\([xyz](?:,\s*[xyz])*\))?\s*=(?!=)','');
+% Only familiar unary functions followed by coordinates. Names such as
+% cost, sinx_0 and Hx (a field component) can be intentional parameters.
+trig='(?:sin|cos|tan|cot|sec|csc)';
+unary=['(?:a|arc)?' trig 'h?|ar' trig 'h|sinc|exp|log10|log|ln|sqrt|abs|' ...
+    'sign|sgn|erfc?|floor|ceil|round|real|imag|conj|angle'];
+pattern=['^(?:[xyz]{2,}|(?:' unary ')[xyz]+)$'];
+if id==9
+    % In a path, cost can be a missed pair of parentheses in cos(t).
+    pattern=['^(?:[xyzt]{2,}|(?:' unary ')[xyzt]+)$'];
+end
+tokens=unique(regexp(strjoin(v,newline),'[A-Za-z]\w*','match'),'stable');
+names=tokens(~cellfun('isempty',regexp(tokens,pattern,'once')));
+if id==9 && isempty(regexp(v{2},'\<cost\>','once')),names=setdiff(names,{'cost'},'stable');end
+if isempty(names),return;end
+% Keep the notice compact even for a long expression.
+count=numel(names);names=names(1:min(3,count));
+examples=cell(size(names));
+for k=1:numel(names)
+    if id==9,arg=regexprep(names{k},['^(?:' unary ')'],'');else,arg=regexp(names{k},'[xyz]+$','match','once');end
+    fn=names{k}(1:end-numel(arg));
+    if numel(arg)>12
+        msg='Check variable names. Use parentheses for functions and * for products, e.g. sin(x) and x*y.';
+        return
+    end
+    examples{k}=strjoin(cellstr(arg(:))','*');
+    if ~isempty(fn),examples{k}=[fn '(' examples{k} ')'];end
+end
+if count==1
+    msg=[names{1} ' is one variable, constant in x, y and z. Did you mean ' examples{1} '?'];
+    if id==9,msg=[names{1} ' is one variable. Did you mean ' examples{1} '?'];end
+else
+    more='';if count>3,more=sprintf(' and %d more',count-3);end
+    msg=[strjoin(names,', ') more ' are variable names. Did you mean ' strjoin(examples,', ') '?'];
+end
+end
+
+function r=calculateVC(id,mode,v,preview)
+s=formVC(id);n=numel(s.labels);
+if isempty(v)||numel(v)>n,error('VC:Input','Enter a field and check the number of inputs.');end
+v(end+1:n)={''};
+for j=1:n
+    z=v{j};
+    if isempty(z),v{j}='';
+    elseif isnumeric(z)
+        % The expression parser expects commas. mat2str emits spaces for rows.
+        v{j}=strrep(mat2str(z,16),' ',',');
+    elseif isa(z,'sym'),v{j}=vecSourceVC(z);
+    else,v{j}=strtrim(char(join(string(z),newline)));
+    end
+    v{j}=replace(v{j},{'−','–','·','×','÷','π','²','³','.*','./','.^'},{'-','-','*','*','/','pi','^2','^3','*','/','^'});
+    % Translate only function calls, keeping parameters like arccosx intact.
+    % Both arsinh(x) and arcsinh(x) denote MATLAB's asinh(x).
+    if contains(v{j},'ar')
+        v{j}=regexprep(v{j},'(?<![A-Za-z_])arc((?:sin|cos|tan|cot|sec|csc)h?|tan2)(?=\s*\()','a$1');
+        v{j}=regexprep(v{j},'(?<![A-Za-z_])ar((?:sin|cos|tan|cot|sec|csc)h)(?=\s*\()','a$1');
+    end
+end
+if id==9
+    r=lineVC(v,preview,s);
+    return
+end
+if id==8
+    r=maxwellVC(v,preview,s);
+    return
+end
+point='';direction='';level='';order='';dim='';guess='';curlGuess='';kind=0;
+switch id
+    case 1,[point,width,guess,dim]=v{2:5};
+    case 2,[level,width,dim]=v{2:4};
+    case 3,[order,point,width,guess,dim]=v{2:6};
+    case 4,[point,direction,guess,dim,width]=v{2:6};
+    case 5,[guess,width]=v{2:3};
+    case 6
+        [point,given,guess,curlGuess,width,dim]=v{2:7};
+        if isempty(given),given=s.choices{3}{1};end
+        kind=find(strcmpi(given,s.choices{3}),1);
+        if isempty(kind),error('VC:Given','Choose a vector field, scalar potential or angular velocity.');end
+    case 7
+        [op,point,guess,width,dim]=v{2:6};
+        if isempty(op),op=s.choices{2}{1};end
+        method=find(strcmpi(op,s.choices{2}),1);
+        if isempty(method),error('VC:Operation','Choose an operation from the list.');end
+        if isempty(v{1}) && ismember(method,[3 4])
+            r=proofReportVC(method,point,guess,dim,preview);
+            return
+        end
+end
+if isempty(width),width='3';end
+if isempty(dim),dim='Auto';end
+if id==3
+    if isempty(order),order=s.demo{2};end
+    order=lower(regexprep(order,'\s+',''));
+    if any(strcmp(order,{'all','allfirstandpuresecond'}))
+        order='all';
+    elseif ~isempty(regexp(order,'^[xyz],?[xyz]?$','once')) && ~endsWith(order,',')
+        order=strrep(order,',','');
+    else
+        error('VC:Order','Choose a coordinate or two successive coordinates.');
+    end
+end
+% Keep assumptions local. General validates the symbols and allowed operators.
+xyz=[sym('x') sym('y') sym('z')];
+[pt,ptRow]=optionalVC(point,'P');[u,uRow]=optionalVC(direction,'u');
+[k,kRow]=optionalVC(level,'c');[mine,mineRow]=optionalVC(guess,'Your answer');
+[mineCurl,curlRow]=optionalVC(curlGuess,'Your curl');
+if id==6 && ~isempty(mine)
+    if ~isscalar(mine),error('VC:DivCheck','Divergence is a scalar. Use the other check box for curl.');end
+    mineRow=echoVC('D_{\rm yours}',guess,mine);
+end
+[span,~]=entryVC(width,'Plot range');
+if ~isscalar(span)||~isempty(symvar(span))||~isreal(double(span))||~isfinite(double(span))||double(span)<=0
+    error('VC:Span','Use a finite positive plot half-width, e.g. 3 or 2*pi.');
+end
+span=double(span);
+[f,source,cut,labels]=fieldVC(v{1},id);
+ids=unique([xyz reshape(symvar([f pt u k mine mineCurl]),1,[])],'stable');
+if id==2 && isempty(k)
+    kAuto=sym('c');ix=0;
+    while ismember(kAuto,ids),kAuto=sym(sprintf('c_%d',ix));ix=ix+1;end
+    ids(end+1)=kAuto;
+end
+old=assumptions(ids);restore=onCleanup(@()restoreVC(ids,old));
+for h=1:numel(ids),assume(ids(h),'real');end
+if any(~ismember([numel(pt),numel(u)],[0 2 3])),error('VC:Size','P and u take two or three components in brackets.');end
+if ~isempty(k) && ~isscalar(k),error('VC:Level','Use a single real number or constant for c.');end
+if ~isempty(intersect(symvar(sym([pt u k])),xyz)),error('VC:Constant','P, u and the level must be constant in x, y and z.');end
+if ~isempty(u) && zeroVC(u),error('VC:Direction','A zero vector has no direction. Enter a nonzero vector.');end
+if ismember(id,[2 4]) && ~isscalar(f),error('VC:Scalar','This task takes a scalar field. Use Partial derivatives for a vector.');end
+if id==5 && isscalar(f),error('VC:Vector','Enter a vector such as [P,Q] or [P,Q,R].');end
+if ~isempty(cut) && id==5,error('VC:Pieces','Check each smooth region separately, then match the potentials across boundaries.');end
+useZ=ismember(xyz(3),symvar(f))||contains(order,'z')||numel(f)==3||numel(pt)==3||numel(u)==3||...
+    ~isempty(regexp(v{1},'\<z\>','once'));
+switch lower(dim)
+    case 'auto',n=2+useZ;
+    case {'2d (x,y)','2d'},n=2;
+    case {'3d (x,y,z)','3d'},n=3;
+    otherwise,error('VC:Dim','Choose Auto, 2D or 3D.');
+end
+if (useZ && n==2)|| any(~ismember([numel(pt),numel(u)],[0 n])) || (~isscalar(f)&&numel(f)~=n)
+    error('VC:Dim','Match the field, point, direction and coordinate count. Use 3 entries if z is a coordinate.');
+end
+q=xyz(1:n);
+if id==7
+    if ismember(method,[2 3]) && ~isscalar(f),error('VC:Scalar','The inner gradient needs a scalar field.');end
+    if method>=4 && isscalar(f),error('VC:Vector','This operation needs a vector field, e.g. [x*y,y*z,z*x].');end
+    if ~isempty(mine)
+        sizes=[numel(f) 1 3 1 n n n];
+        if numel(mine)~=sizes(method),error('VC:Check','Your result needs %d component(s) for this operation.',sizes(method));end
+    end
+end
+if id==6
+    if kind==1 && isscalar(f),error('VC:Vector','Enter [P,Q] or [P,Q,R]. For a scalar potential, change Given to Gradient of scalar phi.');end
+    if kind==2 && ~isscalar(f),error('VC:Scalar','Enter one scalar potential, or select Vector field F.');end
+    if kind==3 && (numel(f)~=3 || ~isempty(cut) || ~isempty(intersect(symvar(f),q)))
+        error('VC:Rotation','Use a constant angular velocity [a,b,c]. For a spatially varying velocity enter F directly.');
+    end
+    if ~isempty(mineCurl)
+        if numel(mineCurl)~=3 && ~(n==2 && isscalar(mineCurl))
+            error('VC:CurlCheck','Enter curl as [Cx,Cy,Cz]. In 2D the signed z component alone also works.');
+        end
+        curlRow=echoVC('C_{\rm yours}',curlGuess,mineCurl);
+    end
+end
+r.inputWarning=s.inputWarning(v);
+r.status='Calculated';r.answer={};r.working={};r.checks={};r.reuse=cell(0,2);
+r.preview={'#What MATLAB read'};r.result=[];r.target=[];r.plot=[];r.graphs={};
+r.field=f;r.q=q;r.point=pt;r.direction=u;r.level=k;r.mode=mode;
+if isscalar(f),letter='\phi';else,letter='\mathbf{F}';end
+if kind==3,letter='\Omega';end
+args=vecVC(q);if kind==3,args='';end
+if isempty(cut)
+    r.preview=[r.preview echoVC([letter args],source,f)];
+else
+    for j=1:numel(source)
+        r.preview=[r.preview echoVC(letter,source{j},labels.values{j}) labels.regions(j)]; 
+    end
+    r.preview{end+1}='!Unspecified regions have value zero. Derivatives apply inside each smooth region only.';
+end
+if id==6
+    if kind==2,r.preview{end+1}='\mathbf F=\nabla\phi';end
+    if kind==3,r.preview{end+1}='\mathbf F=\Omega\times(x,y,z)';end
+    if n==2,r.preview{end+1}='!Planar field in xy. Positive z points out of the page.';end
+end
+if id==7
+    r.operation=s.choices{2}{method};
+    r.preview{end+1}=['!Operation - ' r.operation '. Differentiate in space before evaluating at P.'];
+end
+r.preview=[r.preview ptRow uRow kRow mineRow curlRow];
+r.preview{end+1}=['!Real Cartesian coordinates ' char(strjoin(arrayfun(@char,q,'UniformOutput',false),', ')) '. Other symbols are constants. Keep original domain restrictions.'];
+if id==3
+    if strcmp(order,'all'),r.preview{end+1}='!All first and pure second derivatives.';
+    else,r.preview{end+1}=['!Differentiate in order: ' strjoin(cellstr(order.'),', ') '.'];end
+end
+if ~isempty(cut) && id~=1 && ~isempty(pt)
+    for j=1:numel(cut)
+        if zeroVC(subs(cut(j),q,pt)),error('VC:Join','P is on a piece boundary. Check the one-sided derivatives by hand.');end
+    end
+end
+if ~isempty(pt)
+    val=atVC(f,q,pt);
+    if isempty(cut),checkDomainVC(source,q,pt);end
+    if ismember(id,[3,4,6,7]) && contains(char(f),{'abs(','sign('})
+        for branch={'abs','sign'}
+            nodes=findSymType(f,branch{1});
+            for j=1:numel(nodes)
+                arg=children(nodes(j));if iscell(arg),arg=arg{1};end
+                if zeroVC(atVC(arg,q,pt))
+                    error('VC:Smooth','An absolute value or sign changes branch at P. Check the derivative there with one-sided limits.');
+                end
+            end
+        end
+    end
+else,val=f;
+end
+if preview,r.status='Preview';return;end
+switch id
+    case 1,r=valueVC(f,q,pt,val,r);
+    case 2
+        kk=k;
+        if isempty(kk)
+            kk=kAuto;
+        end
+        if isempty(cut),r=levelsVC(f,q,kk,r);
+        else
+            r.result=f-kk;r.answer={['\phi=' tx(kk)],'!Solve the level equation inside each interval in the preview. Unspecified regions have value zero.'};
+            r.working={'#Restrict each piece'};
+            for j=1:numel(source),r.working=[r.working {[tx(labels.values{j}) '=' tx(kk)] labels.regions{j}}];end
+        end
+    case 3,r=partialVC(f,q,pt,order,letter,r);
+    case 4,r=gradientVC(f,q,pt,u,r);
+    case 5,r=potentialVC(f,q,r);
+    case 6
+        r=operatorsVC(r,f,q,pt,kind,mine,mineCurl,~isempty(cut));
+        r=operatorGraphsVC(r,r.field,q,pt,span);
+        return
+    case 7
+        r=secondVC(r,f,q,pt,method,~isempty(cut));
+        if ~isempty(mine),r=checkVC(mine,r);end
+        r=secondGraphsVC(r,f,q,pt,span,method);
+        return
+end
+if ~isempty(mine),r=checkVC(mine,r);end
+if ~isempty(cut) || contains(char(f),{'abs(','sign(','heaviside(','piecewise('})
+    r.checks{end+1}='!A formula on the smooth pieces does not establish a derivative at a corner or jump.';
+end
+r=graphsVC(r,f,q,pt,u,k,span,mode);
+end
+
+function [x,rows]=optionalVC(raw,label)
+x=[];rows={};
+if isempty(raw),return;end
+[x,source]=entryVC(raw,label);
+if strcmp(label,'Your answer'),rows=[{'#Your answer'} echoVC('A',source,x)];else,rows=echoVC(label,source,x);end
+end
+
+function [x,src]=entryVC(raw,label)
+% Reuse the General parser, including its allowlist and real-symbol handling.
+if isempty(raw)||contains(raw,{'<','>','|','≤','≥'}),error('VC:Entry','%s needs a formula, vector or number.',label);end
+src=strtrim(raw);
+if contains(src,'=')
+    if ~strcmp(label,'Field')||isempty(regexp(src,'^[a-zA-Z]\w*(\([xyz](?:,\s*[xyz])*\))?\s*=[^=]+$','once'))
+        error('VC:Input','%s. Enter the expression on its own.',label);
+    end
+    src=strtrim(extractAfter(src,'='));
+end
+if startsWith(src,'(')&&endsWith(src,')')
+    depth=cumsum((src=='(')-(src==')'));
+    if any(src==',' & depth==1) && all(depth(1:end-1)>0),src=['[' src(2:end-1) ']'];end
+end
+if any(strcmp(label,{'P','u'})) && ~startsWith(src,'[') && contains(src,','),src=['[' src ']'];end
+if ~isempty(regexp(src,'\<[a-zA-Z]\d*\s*\(','once'))
+    error('VC:Times','Use * before a bracket, for example x*(y+1).')
+end
+if ~isempty(regexp(src,'\<(?:i|j|dirac|heaviside|delta|H)\>','once'))
+    error('VC:Real','Enter a real field. Write components as [P,Q,R] instead of i, j and k.');
+end
+try
+    a=Math3Algebra('@preview',1,{src,'Simplify','',''});
+    x=a.input{1};
+catch err
+    error('VC:Input','%s. %s',label,err.message);
+end
+if ~isvector(x)||numel(x)>3
+    error('VC:Input','%s. Give a scalar or a vector with two or three components.',label);
+end
+x=reshape(x,1,[]);
+if isempty(symvar(x)) && ~realFiniteVC(x)
+    error('VC:Finite','%s must be real and finite.',label);
+end
+end
+
+function [f,source,cut,labels]=fieldVC(raw,id)
+cut=sym([]);labels=[];
+if ~contains(raw,{'<','>','|','≤','≥'}) && isempty(regexp(raw,',\s*[xyz]\s*=','once'))
+    [f,source]=entryVC(raw,'Field');return
+end
+if id==5,error('VC:Pieces','Check each smooth region separately, then match the potentials across boundaries.');end
+rows=regexp(strtrim(raw),'[\r\n;]+','split');n=numel(rows);
+if n>16,error('VC:Pieces','Use up to 16 pieces.');end
+source=cell(1,n);values=source;bounds=source;axisName='';
+for j=1:n
+    row=strtrim(rows{j});depth=cumsum(ismember(row,'([')-ismember(row,')]'));
+    sep=find(depth==0 & ismember(row,',|'),1);
+    if isempty(sep),error('VC:Pieces','Use x+y, -2 <= x < 1 on each line.');end
+    [values{j},source{j}]=entryVC(row(1:sep-1),'Field');
+    if numel(values{j})~=numel(values{1}),error('VC:Pieces','All pieces must have the same number of components.');end
+    cond=row(sep:end);
+    names=unique(regexp(cond,'\<[xyzt]\>','match'));
+    if startsWith(cond,'|'),names={'x'};end
+    if isempty(names) && contains(lower(cond),'otherwise'),names={axisName};end
+    if numel(names)~=1 || strcmp(names{1},'t') || (~isempty(axisName)&&~strcmp(axisName,names{1}))
+        error('VC:Pieces','Use one coordinate throughout the bounds. Pipe rows use x.');
+    end
+    axisName=names{1};bounds{j}=['0' regexprep(cond,['\<' axisName '\>'],'t')];
+end
+[intervals,defs]=FourierTransform('@timeintervals',strjoin(bounds,newline));
+labels.values=values;labels.regions=regexprep(intervals,'(?<![a-zA-Z])t(?![a-zA-Z])',axisName);
+a=sym(axisName);f=sym(zeros(size(values{1})));
+for j=1:n
+    if defs(j).other,f=values{j};end
+end
+for j=n:-1:1
+    d=defs(j);if d.other,continue;end
+    if d.lc,left=(a>=d.lo);else,left=(a>d.lo);end
+    if d.rc,right=(a<=d.hi);else,right=(a<d.hi);end
+    for m=1:numel(f),f(m)=piecewise(left & right,values{j}(m),f(m));end
+    for b=[d.lo d.hi]
+        if ~isequal(abs(b),sym(inf)),cut(end+1)=a-b;end %#ok<AGROW>
+    end
+end
+if isempty(cut),cut=sym(1);end
+end
+
+function L=echoVC(label,src,x)
+forms=Math3InputTex(src,x);L={};
+if isempty(forms)
+    L={'!Simplified display of the parsed expression.'};
+    forms=arrayfun(@(i)tx(x(i)),1:numel(x),'UniformOutput',false);
+end
+if isscalar(x),L{end+1}=[label '=' forms{1}];
+elseif sum(cellfun(@length,forms))<86
+    L{end+1}=[label '=\left(' strjoin(forms,', ') '\right)'];
+else
+    for i=1:numel(x),L{end+1}=[label '_{' num2str(i) '}=' forms{i}];end %#ok<AGROW>
+end
+end
+
+function str=vecSourceVC(x)
+if isscalar(x),str=char(x);return;end
+if ~isvector(x),error('VC:Vector','Enter one vector.');end
+str=['[' strjoin(arrayfun(@char,x,'UniformOutput',false),',') ']'];
+end
+
+function checkDomainVC(src,q,p)
+% Evaluate the written quotient too. Cancellation can hide a hole at P.
+if ~contains(src,{'/','^-'}) || ~isempty(symvar(p)),return;end
+for i=1:numel(q)
+    src=regexprep(src,['(?<![a-zA-Z_])' char(q(i)) '(?![a-zA-Z_0-9])'],['(' char(p(i)) ')']);
+end
+try
+    entryVC(src,'At P');
+catch
+    error('VC:Domain','Check the original domain at P, including any cancelled denominator.');
+end
+end
+
+function x=atVC(x,q,p)
+if isempty(p),return;end
+try
+    x=simplify(subs(x,q,p));
+    if isempty(symvar(x)) && ~realFiniteVC(x),error('VC:Domain','Invalid value');end
+    if ~isempty(regexp(char(x),'\<(Inf|NaN|undefined|infinity)\>','once')),error('VC:Domain','Nonfinite value');end
+catch
+    error('VC:Point','Undefined or nonreal result at P. Check the original domain and differentiability.');
+end
+end
+
+function ok=realFiniteVC(x)
+try
+    a=double(x);ok=isreal(a)&&all(isfinite(a),'all');
+catch
+    ok=false;
+end
+end
+
+function restoreVC(vars,old)
+for j=1:numel(vars),assume(vars(j),'clear');end
+if ~isempty(old),assumeAlso(old);end
+end
+
+function s=tx(x)
+s=latex(x);
+end
+
+function s=vecVC(x)
+if isscalar(x),s=tx(x);return;end
+s=['\left(' strjoin(arrayfun(@(i)tx(x(i)),1:numel(x),'UniformOutput',false),', ') '\right)'];
+end
+
+function ok=zeroVC(x)
+ok=all(isAlways(x==0,'Unknown','false'),'all');
+end
+
+function rows=resultVC(label,x)
+s=vecVC(x);
+if ~isscalar(x)&&length(s)>108
+    rows=cell(1,numel(x));
+    for j=1:numel(x),rows{j}=['{' label '}_{' num2str(j) '}=' tx(x(j))];end
+else
+    rows={[label '=' s]};
+end
+if isempty(symvar(x)) && ~zeroVC(x) && realFiniteVC(x)
+    v=double(x);
+    if any(abs(v-round(v))>1e-12,'all')
+        parts=arrayfun(@(a)sprintf('%.6g',a),v,'UniformOutput',false);
+        if isscalar(x),num=parts{1};else,num=['(' strjoin(parts,', ') ')'];end
+        rows{end+1}=[label '\approx ' num];
+    end
+end
+end
+
+function r=valueVC(f,q,p,v,r)
+r.target=v;r.result=v;tag='\phi';if ~isscalar(f),tag='\mathbf{F}';end
+r.working={'#Identify the field',[tag vecVC(q) '=' vecVC(f)]};
+if ~isempty(p)
+    r.working=[r.working {'#Substitute the point',[vecVC(q) '=' vecVC(p)]}];
+    for j=1:numel(v)
+        r.working{end+1}=['\left.' tx(f(j)) '\right|_{P}=' tx(v(j))];
+    end
+    tag=[tag '(P)'];
+end
+r.answer=resultVC(tag,v);r.reuse={'Field value',v};
+if isscalar(f)
+    r.answer{end+1}='!Scalar field. Each position gives one value. A contour joins positions with the same value.';
+    r.checks={'!Check the order of the coordinates and the original domain at the point.'};
+else
+    r.magnitude=simplify(sqrt(sum(v.^2)));
+    r.answer=[r.answer resultVC(['\|' tag '\|'],r.magnitude)];
+    r.working=[r.working {'#Length','\|\mathbf{F}\|=\sqrt{\sum_i F_i^2}',...
+        ['\|\mathbf{F}\|=' rootSumVC(v) '=' tx(r.magnitude)]}];
+    r.reuse(end+1,:)={'Length',r.magnitude};
+    r.checks={'!Length is nonnegative. It is zero exactly when all components vanish.'};
+    if zeroVC(v)
+        r.answer{end+1}='!The zero vector has no direction.';
+    else
+        r.unit=simplify(v/r.magnitude);
+        r.answer=[r.answer resultVC('\hat{\mathbf{F}}',r.unit)];
+        r.answer{end+1}='!Where nonzero, the vector sets the arrow direction and its magnitude sets the length.';
+        r.reuse(end+1,:)={'Unit vector',r.unit};
+        r.working{end+1}='\hat{\mathbf{F}}=\mathbf{F}/\|\mathbf{F}\|';
+    end
+end
+end
+
+function s=rootSumVC(v)
+items=arrayfun(@(i)['\left(' tx(v(i)) '\right)^2'],1:numel(v),'UniformOutput',false);
+s=['\sqrt{' strjoin(items,'+') '}'];
+end
+
+function r=partialVC(f,q,p,order,name,r)
+multi=strcmp(order,'all');
+if multi
+    first=arrayfun(@char,q,'UniformOutput',false);
+    jobs=[first cellfun(@(s)[s s],first,'UniformOutput',false)];
+else,jobs={order};
+end
+r.checks={'#Component order','!A partial derivative keeps the number and order of components. Treat all other coordinates as fixed.'};
+out=sym(zeros(numel(jobs),numel(f)));r.orders=jobs;
+for i=1:numel(jobs)
+    job=jobs{i};z=f;lhs=name;
+    if numel(job)==2,header=['#Differentiate in ' job(1) ' then ' job(2)];
+    else,header=['#Differentiate in ' job];end
+    r.working{end+1}=header;
+    for j=1:numel(job)
+        var=sym(job(j));z1=simplify(diff(z,var));
+        r.working{end+1}=['!Hold ' strjoin(arrayfun(@char,q(~ismember(q,var)),'UniformOutput',false),', ') ' fixed.'];
+        for m=1:numel(f)
+            r.working{end+1}=['\frac{\partial}{\partial ' job(j) '}\left(' tx(z(m)) '\right)=' tx(z1(m))];
+        end
+        z=z1;lhs=['\partial_{' job(j) '}' lhs]; %#ok<AGROW>
+    end
+    row=atVC(z,q,p);out(i,:)=row;
+    if ~isempty(p)
+        r.working{end+1}=[lhs '=' vecVC(z)];
+        r.working{end+1}=['P=' vecVC(p)];
+        lhs=[lhs '(P)']; %#ok<AGROW>
+    end
+    r.working{end+1}=[lhs '=' vecVC(row)];r.answer=[r.answer resultVC(lhs,row)];
+    r.reuse(end+1,:)={['Partial ' job],row};
+    if ~multi && ~isempty(p),r.reuse(end+1,:)={'Derivative field',z};end
+    if numel(job)==2 && job(1)~=job(2)
+        r.checks{end+1}='!Reversing the order agrees for continuous second partials on a neighbourhood.';
+        r.checks{end+1}=['\partial_{' job(1) '}\partial_{' job(2) '}' name '=' vecVC(diff(diff(f,sym(job(2))),sym(job(1))))];
+    end
+end
+r.result=out;if ~multi,r.target=out;end
+end
+
+function r=gradientVC(f,q,p,u,r)
+[g,r.working]=gradientStepsVC(f,q);r.gradient=g;
+r.answer=resultVC('\nabla\phi',g);r.reuse={'Gradient field',g};
+v=atVC(g,q,p);tag='\nabla\phi';
+if ~isempty(p)
+    tag='\nabla\phi(P)';r.atPoint=v;
+    r.working=[r.working {'#Evaluate at P',['P=' vecVC(p)]}];
+    for j=1:numel(q),r.working{end+1}=['\left.' tx(g(j)) '\right|_{P}=' tx(v(j))];end
+    r.working{end+1}=[tag '=' vecVC(v)];r.answer=[r.answer resultVC(tag,v)];r.reuse(end+1,:)={'Gradient at P',v};
+end
+r.target=v;r.result=v;mag=simplify(sqrt(sum(v.^2)));r.magnitude=mag;
+r.working=[r.working {'#Maximum rate',['\|' tag '\|=' rootSumVC(v) '=' tx(mag)],...
+    '!The dot product with a unit direction is greatest along the gradient and smallest opposite it.'}];
+r.answer=[r.answer resultVC(['\|' tag '\|'],mag)];
+r.reuse(end+1,:)={'Maximum rate',mag};
+r.checks={'#Geometry','!At a regular point the gradient is perpendicular to the level set. Its magnitude is the largest rate per unit length.'};
+if zeroVC(v)
+    r.answer{end+1}='!Zero gradient. All first-order rates vanish if differentiable. There is no unique steepest direction.';
+    r.checks{end+1}='!A stationary point can also be a saddle. Zero gradient alone cannot classify it.';
+    r.ascent=[];r.descent=[];
+else
+    r.ascent=simplify(v/mag);r.descent=-r.ascent;
+    r.working=[r.working {'#Steepest directions','\hat{\mathbf{u}}_{\rm up}=\frac{\nabla\phi}{\|\nabla\phi\|},\quad \hat{\mathbf{u}}_{\rm down}=-\hat{\mathbf{u}}_{\rm up}',...
+        ['-\nabla\phi=' vecVC(-v)],['\hat{\mathbf{u}}_{\rm down}=' vecVC(r.descent)]}];
+    r.answer=[r.answer {'#Unit directions for nonzero gradient'} resultVC('\hat{\mathbf{u}}_{\rm up}',r.ascent) ...
+        resultVC('\hat{\mathbf{u}}_{\rm down}',r.descent) {'!The extreme signed rates are the magnitude and its negative.'}];
+    r.reuse=[r.reuse;{'Unit ascent',r.ascent;'Unit descent',r.descent}];
+end
+if ~isempty(u)
+    len=simplify(sqrt(sum(u.^2)));unit=simplify(u/len);rate=simplify(sum(v.*unit));
+    r.unit=unit;r.target=rate;r.result=rate;r.rate=rate;
+    terms=arrayfun(@(i)['\left(' tx(v(i)) '\right)\left(' tx(unit(i)) '\right)'],1:numel(u),'UniformOutput',false);
+    r.working=[r.working {'#Project onto the direction',['\|\mathbf{u}\|=' rootSumVC(u) '=' tx(len)],...
+        ['\hat{\mathbf{u}}=\frac{\mathbf{u}}{\|\mathbf{u}\|}=' vecVC(unit)],...
+        ['D_{\hat{\mathbf{u}}}\phi=' tag '\cdot\hat{\mathbf{u}}'],...
+        ['D_{\hat{\mathbf{u}}}\phi=' strjoin(terms,'+') '=' tx(rate)]}];
+    if zeroVC(rate)
+        meaning='!No first-order change along this direction.';
+    elseif isAlways(rate>0,'Unknown','false'),meaning='!The field increases along u at this rate per unit length.';
+    elseif isAlways(rate<0,'Unknown','false'),meaning='!The field decreases along u. The rate is signed.';
+    else
+        meaning='!The sign determines increase or decrease. The direction must be nonzero.';
+    end
+    r.answer=[resultVC('D_{\hat{\mathbf{u}}}\phi',rate) {meaning} resultVC('\hat{\mathbf{u}}',unit) r.answer];
+    r.reuse=[{'Directional rate',rate;'Unit direction',unit};r.reuse];
+    r.checks=[r.checks {'!A directional rate cannot exceed the gradient magnitude in absolute value.',...
+        ['\left|' tx(rate) '\right|\leq ' tx(mag)]}];
+end
+end
+
+function r=checkVC(mine,r)
+if isempty(r.target)
+    if strcmp(r.mode,'partial'),error('VC:Check','Choose one derivative to check, or clear Your selected derivative.');end
+    r.checks{end+1}='!No valid target for comparison.';return
+end
+target=r.target;
+if ~isequal(size(mine),size(target))
+    error('VC:Size','Your answer needs %d component(s). For a specified direction, check the scalar rate.',numel(target));
+end
+if strcmp(r.mode,'potential')
+    delta=simplify(jacobian(mine,r.q)-r.field);
+    lines={'!Compare the gradient of your potential with the field. An additive constant disappears.',...
+        ['\nabla\phi_{\rm yours}=' vecVC(jacobian(mine,r.q))]};
+else
+    delta=simplify(mine-target);
+    lines={'!Subtract the calculated value from your answer on their common domain.'};
+end
+lines{end+1}=['\Delta=' vecVC(delta)];
+if zeroVC(delta)
+    r.status='Correct';lines{end+1}='!The symbolic difference vanishes. Keep the original domain and any restrictions.';
+elseif isempty(symvar(delta))
+    r.status='Inconclusive';
+    if realFiniteVC(delta) && max(abs(double(delta)))<1e-8
+        r.status='Numerical agreement';lines{end+1}='!Absolute difference below 1e-8. This is not exact equality.';
+    elseif any(isAlways(delta~=0,'Unknown','false'),'all')
+        r.status='Incorrect';lines{end+1}='!The difference is nonzero.';
+    end
+else
+    r.status='Inconclusive';
+    if any(isAlways(delta~=0,'Unknown','false'),'all'),r.status='Incorrect';end
+    if isempty(setdiff(symvar([mine target r.field]),r.q)) && ~contains(char([mine target]),'piecewise(')
+        for probe=[1 2 3 1;3 2 1 -2;-1 -2 -3 2;2 -1 4 0;0 2 -1 3].'
+            pt=probe(1:numel(r.q)).';
+            try
+                z=subs([r.field mine target delta],r.q,pt);
+                if realFiniteVC(z) && any(isAlways(z(end-numel(delta)+1:end)~=0,'Unknown','false'),'all')
+                    r.status='Incorrect';
+                    lines=[lines {'!One regular point disproves the identity.',...
+                        [vecVC(r.q) '=' vecVC(sym(pt)) ',\quad\Delta=' vecVC(z(end-numel(delta)+1:end))]}];break %#ok<AGROW>
+                end
+            catch
+                % No evidence at a singular point.
+            end
+        end
+    end
+    if strcmp(r.status,'Inconclusive'),lines{end+1}='!Check parameter restrictions and domains. No exact verdict was established.';end
+end
+r.checks=[{['#Your answer / ' r.status]} lines r.checks];
+end
+
+function r=potentialVC(F,q,r)
+% Match components successively. Every integration leaves a function of
+% all coordinates still to be matched. Verify on a common smooth branch.
+n=numel(q);names='PQR';residue=sym(zeros(1,n));J=jacobian(F,q);
+C='C';if ~isempty(regexp(char(F),'\<C\>','once')),C='C_{0}';end
+L={'#Compatibility','!If the field is a gradient with continuous first partials, mixed derivatives must agree.'};
+uncertain={};
+for j=1:n-1
+    for k=j+1:n
+        left=J(j,k);right=J(k,j);
+        L{end+1}=[names(j) '_{' tx(q(k)) '}=' tx(left) ',\quad ' ...
+            names(k) '_{' tx(q(j)) '}=' tx(right)]; %#ok<AGROW>
+        d=simplify(left-right);
+        if zeroVC(d),continue;end
+        cond=[names(j) '_{' tx(q(k)) '}-' names(k) '_{' tx(q(j)) '}=' tx(d)];
+        proof={};
+        if isAlways(d~=0,'Unknown','false')
+            proof={'!The difference is nonzero wherever defined.'};
+        elseif isempty(setdiff(symvar(F),q))
+            % A single regular point can disprove a global identity.
+            for probe=[1:n;-(1:n);n:-1:1].'
+                u=probe.';
+                try
+                    v=subs([F reshape(J,1,[]) d],q,u);w=double(v);
+                    if isreal(w) && all(isfinite(w)) && isAlways(v(end)~=0,'Unknown','false')
+                        proof={'!At this point the difference is nonzero.',...
+                            [vecVC(q) '=' vecVC(sym(u)) ',\quad\Delta=' tx(v(end))]};
+                        break
+                    end
+                catch
+                    % Singular or unevaluable point. It gives no evidence.
+                end
+            end
+        end
+        if ~isempty(proof)
+            r.status='No potential';
+            r.answer=[{'!No smooth potential for the whole field. Mixed partials fail to agree.',cond} proof];
+            r.working=[L {cond} proof];
+            r.checks={'!One failed pair rules out a smooth potential. Equality at a single point is insufficient.'};
+            return
+        end
+        uncertain{end+1}=cond; %#ok<AGROW>
+    end
+end
+if ~isempty(uncertain)
+    r.status='Inconclusive';
+    r.answer=[{'!The following differences must vanish throughout the region.'} uncertain];
+    r.working=L;
+    r.checks={'!Check parameters and domain restrictions. Substitute any required relations into the field and try again.'};
+    return
+end
+if n==2
+    tail={'g(y)',C};lhs={'\phi','g(y)'};der={'\phi_x','g''(y)'};
+else
+    tail={'g(y,z)','h(z)',C};lhs={'\phi','g(y,z)','h(z)'};der={'\phi_x','g_y','h''(z)'};
+end
+L{end+1}='!Matching mixed partials alone cannot rule out a hole in the domain. Construct and check the potential.';
+phi=sym(0);
+for k=1:n
+    var=tx(q(k));a=simplify(diff(phi,q(k)));b=simplify(F(k)-a);
+    if k==1
+        L=[L {'#Integrate the first component',[der{1} '=' tx(b)],...
+            '!Other coordinates stay fixed. A function independent of the integration variable disappears when differentiated.'}]; %#ok<AGROW>
+    else
+        L=[L {['#Match the ' var ' component'],...
+            ['\partial_{' var '}\left(' tx(phi) '\right)=' tx(a)],...
+            [der{k} '=' names(k) '-\left(' tx(a) '\right)=' tx(b)]}]; %#ok<AGROW>
+    end
+    line=[lhs{k} '=\int\left(' tx(b) '\right)\,d' var '+' tail{k}];
+    L{end+1}=line; %#ok<AGROW>
+    term=int(b,q(k));
+    if contains(char(term),{'int(','piecewise(','NaN','Inf','undefined'})
+        r.status='Inconclusive';r.working=L;
+        r.answer={'!No single explicit antiderivative was established.',line};
+        r.checks={'!Check parameter cases, singularities and the final integral in Working.'};
+        return
+    end
+    L{end+1}=[lhs{k} '=' tx(term) '+' tail{k}]; %#ok<AGROW>
+    phi=simplify(phi+term);
+end
+for k=1:n
+    residue(k)=simplify(diff(phi,q(k))-F(k));
+end
+r.checks={'#Differentiate the result',['\nabla\phi-\mathbf{F}=' vecVC(residue)]};
+if ~all(arrayfun(@(k)zeroVC(residue(k)),1:n))
+    r.status='Inconclusive';r.working=L;
+    r.answer={'!The gradient check did not establish the candidate. See Checks.'};return
+end
+r.result=phi;r.target=phi;r.reuse={'Potential (C = 0)',phi};
+r.answer={['\phi=' tx(phi) '+' C],...
+    '!On each connected region where this formula is real, smooth and single-valued, the gradient fixes the potential up to an additive constant.'};
+r.working=[L {'#Combine and verify',r.answer{1},['\nabla\phi=' vecVC(F)]}];
+r.checks=[r.checks {'!Retain all exclusions of the original field. Check any branch cuts before extending the potential across the whole domain.'}];
+end
+
+function r=levelsVC(f,q,k,r)
+% The exact result is the zero residual on the original real domain.
+% Optional rearrangements must preserve every branch of that equation.
+r.result=f-k;r.reuse={'Level residual',r.result};
+r.levelShape='Implicit';r.levelEmpty=false;r.center=[];r.radius2=[];
+n=numel(q);kind='Level curve';if n==3,kind='Level surface';end
+eq=[tx(f) '=' tx(k)];
+r.answer={['#' kind],eq};
+r.working={'#Fix the field value','!Vary the coordinates while keeping the scalar value fixed.',eq};
+r.checks={'#Substitution','!Substitute any proposed point into the original field. It must give the chosen level and be in the domain.'};
+if length(char(f))>420,return;end
+[N,D]=numden(f);g=N-k*D;
+if ~zeroVC(D-1)
+    restriction=[tx(D) '\ne 0'];
+    r.answer{end+1}=restriction;
+    r.working=[r.working {'!Clear the denominator only where it is nonzero.',restriction,...
+        [tx(N) '=' tx(k*D)]}];
+end
+if ~dependsLevelVC(g,q)
+    r.levelShape='Constant';
+    if zeroVC(g)
+        r.answer{end+1}='!Every point in the original domain belongs to this level.';
+    elseif isAlways(g~=0,'Unknown','false')
+        r.levelShape='Empty';r.levelEmpty=true;
+        r.answer{end+1}='!No point in the domain has this value.';
+        r.working{end+1}=[tx(g) '\ne 0'];
+    else
+        r.answer{end+1}='!The entire domain if this equality holds, otherwise the empty set.';
+    end
+    return
+end
+% Only recognise polynomial shapes in the coordinates. Parameters may
+% occur in the coefficients. Keep the implicit result for other fields.
+try
+    degree=double(polynomialDegree(g,q));
+catch
+    return
+end
+if ~isscalar(degree)||~ismember(degree,[1 2]),return;end
+d=jacobian(g,q);
+if degree==2
+    a=diff(d(1),q(1))/2;
+    b=simplify(d-2*a*q);
+    if ~zeroVC(a) && ~dependsLevelVC(b,q)
+        h=simplify(-b/(2*a));
+        dist2=sum((q-h).^2);
+        rad2=simplify(dist2-g/a);
+        if ~dependsLevelVC(rad2,q) && ~dependsLevelVC(h,q)
+            r=roundLevelVC(r,q,h,dist2,rad2,a,D);
+            return
+        end
+    end
+end
+% Isolate a coordinate with a constant multiplier. Prefer a pivot
+% guaranteed nonzero so no branch of a parameter family is discarded.
+ix=0;
+for j=n:-1:1
+    if dependsLevelVC(d(j),q)||zeroVC(d(j)),continue;end
+    ix=j;
+    if isAlways(d(j)~=0,'Unknown','false'),break;end
+end
+if ix==0,return;end
+v=q(ix);a=d(ix);rest=subs(g,v,0);rhs=simplify(-rest/a);
+r=levelPivotVC(r,a);
+if degree==1
+    if n==2,r.levelShape='Line';else,r.levelShape='Plane';end
+elseif n==2
+    r.levelShape='Parabola';
+    coef=diff(rhs,q(3-ix),2)/2;
+    r=levelPivotVC(r,coef);
+end
+if ~strcmp(r.levelShape,'Implicit'),r.answer{end+1}=['#' r.levelShape];end
+final=[tx(v) '=' tx(rhs)];
+r.answer{end+1}=final;
+r.working=[r.working {'#Isolate one coordinate',[tx(a*v) '=' tx(-rest)],final}];
+r.reuse(end+1,:)={['Solved for ' char(v)],rhs};
+if strcmp(r.levelShape,'Line')
+    if ix==2
+        r.answer{end+1}=['\mathrm{slope}=' tx(diff(rhs,q(1)))];
+    else
+        r.answer{end+1}='!Read x as a function of y. A fixed x gives a vertical line.';
+    end
+elseif strcmp(r.levelShape,'Parabola')
+    r.working{end+1}='!One coordinate is a quadratic function of the other.';
+end
+end
+
+function yes=dependsLevelVC(e,q)
+yes=false;
+for i=1:numel(q)
+    if any(has(e,q(i)),'all'),yes=true;return;end
+end
+end
+
+function r=levelPivotVC(r,a)
+if isAlways(a~=0,'Unknown','false'),return;end
+cond=['\mathrm{For}\quad ' tx(a) '\ne 0'];
+r.answer{end+1}=cond;
+r.working=[r.working {cond,'!If this factor is zero, return to the original level equation before dividing.'}];
+end
+
+function r=roundLevelVC(r,q,h,dist2,rad2,a,D)
+r=levelPivotVC(r,a);r.center=h;r.radius2=rad2;
+if numel(q)==2,r.levelShape='Circle';else,r.levelShape='Sphere';end
+normal=[tx(dist2) '=' tx(rad2)];
+r.working=[r.working {'#Complete the squares',...
+    '!Divide by the common squared coefficient. Half of each linear coefficient gives its shift.',...
+    [tx(sum(q.^2-2*h.*q)) '=' tx(simplify(rad2-sum(h.^2)))],normal,...
+    '!The right side is the squared radius. Check its sign before taking a square root.'}];
+r.answer{end+1}=normal;
+if isAlways(rad2<0,'Unknown','false')
+    r.levelShape='Empty';r.levelEmpty=true;
+    r.answer{end+1}='!Negative squared radius. No real points on this level.';
+    return
+end
+r.reuse(end+1,:)={'Centre',h};
+if zeroVC(rad2)
+    if zeroVC(subs(D,q,h))
+        r.levelShape='Empty';r.levelEmpty=true;
+        r.answer{end+1}='!The only candidate is excluded by the denominator.';
+    else
+        r.levelShape='Point';r.answer=[r.answer {'!Only the centre, provided it lies in the domain.',vecVC(h)}];
+    end
+    return
+end
+if ~isAlways(rad2>0,'Unknown','false')
+    cond=[tx(rad2) '>0'];
+    % 1/c > 0 and c > 0 are equivalent wherever the reciprocal exists.
+    [u,v]=numden(rad2);
+    if isAlways(u>0,'Unknown','false') && ~isequal(v,sym(1)),cond=[tx(v) '>0'];end
+    r.answer{end+1}=['\mathrm{For}\quad ' cond];
+    r.checks{end+1}='!A zero squared radius leaves only the centre if it belongs to the domain. A negative value gives no real points.';
+end
+r.answer=[r.answer {['#' r.levelShape],['\mathrm{Centre}\quad ' vecVC(h)],['R=' tx(sqrt(rad2))]}];
+r.reuse(end+1,:)={'Radius',sqrt(rad2)};
+end
+
+function r=graphsVC(r,f,q,pt,u,k,span,mode)
+% Cartesian plots use numerical data only. Keep the symbolic answer intact.
+r.graphs={};r.plot=[];
+if ~all(ismember(symvar(f),q)) || ~isempty(symvar(sym([pt(:);u(:);k(:)])))
+    r.checks{end+1}='!For a graph, give numerical values to parameters, the point and the direction.';
+    return
+end
+try
+    g.d=numel(q);g.s=double(span);g.p=zeros(1,g.d);
+    g.showPoint=~isempty(pt);g.k=double(k);g.u=double(u(:).');
+    if g.showPoint,g.p=double(pt(:).');end
+    g.names=arrayfun(@(i)char(q(i)),1:g.d,'UniformOutput',false);
+    g.scalar=isscalar(f);g.gradient=strcmp(mode,'gradient');
+    if g.scalar
+        % Use a plane containing the varying coordinate for z-only fields.
+        g.axes=[1,2];
+        if g.d==3 && has(f,q(3))
+            if ~has(f,q(2)),g.axes=[1,3];elseif ~has(f,q(1)),g.axes=[2,3];end
+        end
+        a=g.axes(1);b=g.axes(2);
+        t=linspace(-g.s,g.s,151);
+        [g.X,g.Y]=meshgrid(t+g.p(a),t+g.p(b));
+        xy=num2cell(g.p);xy{a}=g.X;xy{b}=g.Y;
+        g.Z=sampleDrawVC(f,q,xy);
+        r.graphs={'Contours of the scalar field'};
+    end
+    if g.gradient || ~g.scalar
+        if g.gradient
+            v=jacobian(f,q);g.caption='\nabla\phi';
+        else
+            v=f;g.caption='F';
+            if startsWith(mode,'\nabla'),g.caption=mode;end
+        end
+        if g.gradient && g.showPoint
+            g.pos=num2cell(g.p);g.vec=num2cell(double(subs(v,q,pt(:).')));
+            label='Directions at the point';
+        else
+            n=13;if g.d==3,n=5;end
+            g.pos=cell(1,g.d);g.vec=cell(1,g.d);
+            coords=repmat({linspace(-g.s,g.s,n)},1,g.d);
+            [g.pos{:}]=meshgrid(coords{:});
+            for i=1:g.d,g.pos{i}=g.pos{i}+g.p(i);end
+            for i=1:g.d,g.vec{i}=sampleDrawVC(v(i),q,g.pos);end
+            label='Vector field and relative lengths';
+            if g.gradient,label='Gradient field';end
+        end
+        r.graphs{end+1}=label;
+    end
+    r.plot=@(ax,index,scale)drawPageVC(ax,index,scale,g);
+    r.checks{end+1}='!Graphs sample real values around the point or origin. Check domains and isolated levels algebraically.';
+    if g.gradient,r.checks{end+1}='!A nonzero gradient is normal to the level set. In 3D the contour view shows only a slice.';end
+catch
+    r.graphs={};r.plot=[];
+    r.checks{end+1}='!Plot unavailable for this expression. The symbolic result is independent of the graph.';
+end
+end
+
+function z=sampleDrawVC(e,q,points)
+if isempty(symvar(e))
+    z=repmat(double(e),size(points{1}));
+else
+    fun=matlabFunction(e,'Vars',q);
+    z=double(fun(points{:}));
+    if isscalar(z),z=repmat(z,size(points{1}));end
+end
+z(imag(z)~=0 | ~isfinite(z))=NaN;z=real(z);
+end
+
+function drawPageVC(ax,index,scale,g)
+teal=[0 .39 .38];orange=[.82 .28 .04];ink=[.10 .18 .27];
+cla(ax);hold(ax,'on');grid(ax,'on');
+set(ax,'Color',[1 1 1],'ZColor',ink,'FontUnits','pixels','FontSize',round(13*scale),'XColor',ink,'YColor',ink,'GridAlpha',.15,'Box','on');
+if g.scalar && index==1
+    ids=g.axes;a=ids(1);b=ids(2);z=g.Z(isfinite(g.Z));
+    heading='\phi = constant';
+    if g.d==3
+        j=setdiff(1:3,ids);
+        heading=[heading '   |   slice at ' g.names{j} ' = ' num2str(g.p(j),5)];
+    end
+    if isempty(z)
+        heading='No real samples in this window';
+    elseif min(z)==max(z)
+        heading=strrep(heading,'constant',num2str(z(1),5));heading={heading,'Constant on the sampled domain'};
+        if ~isempty(g.k) && g.k~=z(1),heading='Requested level absent from this sample';end
+        plot(ax,g.X(isfinite(g.Z)),g.Y(isfinite(g.Z)),'.','Color',[.83 .92 .91],'MarkerSize',3);
+    elseif isempty(g.k)
+        % Round the contour spacing to avoid labels like 2.7272727.
+        tick=(max(z)-min(z))/9;
+        unit=10^floor(log10(tick));steps=unit*[1 2 2.5 5 10];
+        [~,ix]=min(abs(steps-tick));tick=steps(ix);
+        marks=tick*(ceil(min(z)/tick):floor(max(z)/tick));
+        if numel(marks)<2,marks=linspace(min(z),max(z),5);end
+        [M,H]=contour(ax,g.X,g.Y,g.Z,marks,'LineColor',[.14 .44 .57],'LineWidth',1.15);
+        if ~isempty(M),clabel(M,H,'Color',ink,'FontSize',10*scale,'LabelSpacing',240);end
+        if g.showPoint
+            c=g.Z(76,76);
+            if isfinite(c) && c>min(z) && c<max(z)
+                contour(ax,g.X,g.Y,g.Z,[c,c],'LineColor',teal,'LineWidth',2);
+            end
+        end
+    else
+        heading=strrep(heading,'constant',num2str(g.k,6));
+        if min(z)<g.k && g.k<max(z)
+            contour(ax,g.X,g.Y,g.Z,[g.k,g.k],'LineColor',teal,'LineWidth',2);
+        elseif any(z==g.k)
+            hit=g.Z==g.k;plot(ax,g.X(hit),g.Y(hit),'.','Color',teal,'MarkerSize',10);
+        else
+            heading={heading,'No crossing detected here'};
+        end
+    end
+    if g.showPoint && isfinite(g.Z(76,76))
+        plot(ax,g.p(a),g.p(b),'o','MarkerFaceColor',orange,'MarkerEdgeColor','w','MarkerSize',8);
+    end
+else
+    ids=1:g.d;singlePoint=g.gradient && g.showPoint;
+    if g.d==3
+        view(ax,35,24);
+    elseif g.gradient
+        % Draw a level through the point to check orthogonality visually.
+        z=g.Z(isfinite(g.Z));
+        if ~isempty(z) && min(z)<max(z)
+            contour(ax,g.X,g.Y,g.Z,10,'LineColor',[.73 .82 .84],'HandleVisibility','off');
+            c=g.Z(76,76);
+            if singlePoint && isfinite(c) && min(z)<c && c<max(z)
+                contour(ax,g.X,g.Y,g.Z,[c,c],'LineColor',[.37 .49 .57],'LineWidth',1.3,'HandleVisibility','off');
+            end
+        end
+    end
+    lengths=hypot(g.vec{1},g.vec{2});
+    if g.d==3,lengths=hypot(lengths,g.vec{3});end
+    peak=max(lengths(isfinite(lengths)));
+    if singlePoint
+        heading='Directions at the point (arrows scaled)';
+        if isempty(peak)
+            heading='Gradient undefined at this point';
+        elseif peak==0
+            heading='Zero gradient, no unique steepest direction';
+        else
+            drawArrowsVC(ax,g.pos,g.vec,.74*g.s/peak,teal,2.4,'Ascent  \nabla\phi');
+        end
+        if ~isempty(g.u)
+            drawArrowsVC(ax,g.pos,num2cell(g.u),.56*g.s/norm(g.u),orange,2.1,'Direction u');
+        end
+        if (~isempty(peak) && peak>0) || ~isempty(g.u)
+            legend(ax,'show','Location','southoutside','Orientation','horizontal','Color','white','TextColor',ink);
+        end
+    else
+        heading=[g.caption '   |   common scale for all arrows'];
+        if isempty(peak)
+            heading='No finite vectors in this window';
+        elseif peak==0
+            heading=[g.caption ' = 0 at all sampled points'];
+            coords=g.pos;
+            for j=ids,coords{j}=coords{j}(isfinite(lengths));end
+            if g.d==3,plot3(ax,coords{:},'.','Color',teal);else,plot(ax,coords{:},'.','Color',teal);end
+        else
+            stride=.15;if g.d==3,stride=.4;end
+            drawArrowsVC(ax,g.pos,g.vec,stride*g.s/peak,teal,1.3,'Field');
+            g.s=g.s*(1+stride);
+        end
+    end
+    if g.showPoint
+        p=num2cell(g.p);
+        if g.d==3,plot3(ax,p{:},'o','MarkerFaceColor',ink,'MarkerEdgeColor','w','HandleVisibility','off');
+        else,plot(ax,p{:},'o','MarkerFaceColor',ink,'MarkerEdgeColor','w','HandleVisibility','off');end
+    end
+end
+title(ax,heading,'Interpreter','tex','Color',ink);xlabel(ax,g.names{ids(1)},'Color',ink);ylabel(ax,g.names{ids(2)},'Color',ink);
+daspect(ax,[1 1 1]);width=1.05*g.s*[-1,1];
+xlim(ax,g.p(ids(1))+width);ylim(ax,g.p(ids(2))+width);
+if numel(ids)==3,zlabel(ax,g.names{3},'Color',ink);zlim(ax,g.p(3)+width);end
+hold(ax,'off');
+end
+
+function drawArrowsVC(ax,p,v,gain,c,lw,label)
+for j=1:numel(v),v{j}=gain*v{j};end
+opt={'Color',c,'LineWidth',lw,'MaxHeadSize',.45,'DisplayName',label};
+if numel(p)==3,quiver3(ax,p{:},v{:},0,opt{:});
+else,quiver(ax,p{:},v{:},0,opt{:});end
+end
+
+function [g,steps]=gradientStepsVC(f,q)
+g=simplify(jacobian(f,q));
+steps={'#Differentiate first','!Take one partial derivative per coordinate with the others held fixed.'};
+items=cell(1,numel(q));
+for j=1:numel(q)
+    items{j}=['\phi_{' tx(q(j)) '}'];
+    steps{end+1}=['\frac{\partial}{\partial ' tx(q(j)) '}\left(' tx(f) '\right)=' tx(g(j))]; %#ok<AGROW>  At most three coordinate rows.
+end
+steps{end+1}=['\nabla\phi=\left(' strjoin(items,', ') '\right)=' vecVC(g)];
+end
+
+function r=operatorsVC(r,input,q,pt,kind,mine,mineCurl,pieces)
+% One derivative table for both operations. Do not substitute until the end.
+n=numel(q);planar=n==2;atPoint=~isempty(pt);f=input;L={};
+switch kind
+    case 2
+        [f,L]=gradientStepsVC(input,q);
+        L{1}='#Build F from the potential';
+    case 3
+        f=simplify(cross(input,q));f=reshape(f,1,3);
+        L={'#Build the velocity field','!Rotation about the origin. Take angular velocity cross position in that order.',...
+            ['\Omega=' vecVC(input) ',\quad\mathbf r=(x,y,z)'],...
+            '\mathbf F=\Omega\times\mathbf r=(\Omega_y z-\Omega_z y,\Omega_z x-\Omega_x z,\Omega_x y-\Omega_y x)'};
+end
+if kind~=1
+    L=[L resultVC('\mathbf F',f)];
+    if atPoint,atVC(f,q,pt);end
+end
+r.field=f;
+% Augment planar fields by a zero component, independent of z.
+[D,C,J]=firstOperatorsVC(f,q);
+d=atVC(D,q,pt);c=atVC(C,q,pt);
+r.divergence=D;r.curl=C;
+r.result=struct('divergence',d,'curl',c);
+r.reuse={'Divergence field',D;'Curl field',C;'Vector field F',f};
+if planar,r.reuse(end+1,:)={'Signed curl (z)',C(3)};end
+shortD='\nabla\cdot\mathbf F';shortC='\nabla\times\mathbf F';
+sub='';if atPoint,sub=['\big|_{' vecVC(pt) '}'];end
+r.answer=[resultVC([shortD sub],d) resultVC([shortC sub],c)];
+if atPoint
+    r.reuse=[r.reuse;{'Divergence at P',d;'Curl at P',c}];
+end
+if planar
+    r.answer=[r.answer resultVC(['C_z' sub],c(3))];
+end
+rough=pieces || contains(char(input),{'piecewise(','abs(','sign('});
+r.answer=[r.answer interpretationVC(D,C,d,c,planar,atPoint)];
+if rough
+    r.answer{end+1}='!Only on smooth interiors. Check joins and corners separately.';
+end
+L=[L {'#Divergence by the dot product','!Match each component with its own coordinate. Hold the others fixed.'}];
+if planar
+    L{end+1}='\nabla\cdot\mathbf F=P_x+Q_y';
+else
+    L{end+1}='\nabla\cdot\mathbf F=P_x+Q_y+R_z';
+end
+sums=cell(1,n);
+for i=1:n
+    L{end+1}=opDerivativeVC(i,i,f,q,J); %#ok<AGROW>  At most three coordinate rows.
+    sums{i}=['\left(' tx(J(i,i)) '\right)'];
+end
+L=[L {['\nabla\cdot\mathbf F=' strjoin(sums,'+')]} resultVC(shortD,D)];
+L=[L {'#Curl by the cross product'}];
+if planar
+    L=[L {'!Embed the field in xy. The third component and all z derivatives vanish.',...
+        '\mathbf F=(P,Q,0),\qquad \nabla\times\mathbf F=(0,0,Q_x-P_y)'}];
+    jobs=3;
+else
+    L=[L {'!Use the right-handed order x, y, z. The middle cofactor has a minus sign.',...
+        '\nabla\times\mathbf F=\left|\begin{array}{ccc}\mathbf i&\mathbf j&\mathbf k\\ \partial_x&\partial_y&\partial_z\\ P&Q&R\end{array}\right|',...
+        '=(R_y-Q_z)\mathbf i-(R_x-P_z)\mathbf j+(Q_x-P_y)\mathbf k',...
+        '=(R_y-Q_z,\ P_z-R_x,\ Q_x-P_y)'}];
+    jobs=1:3;
+end
+letters='xyz';pairs=[3 2;1 3;2 1];
+for j=jobs
+    a=pairs(j,1);b=pairs(j,2);
+    L=[L {['#Curl along ' letters(j)],opDerivativeVC(a,b,f,q,J),opDerivativeVC(b,a,f,q,J),...
+        ['C_' letters(j) '=' tx(J(a,b)) '-\left(' tx(J(b,a)) '\right)=' tx(C(j))]}]; %#ok<AGROW>
+end
+L=[L resultVC(shortC,C)];
+if atPoint
+    L=[L {'#Substitute after differentiating','D=\nabla\cdot\mathbf F,\qquad \mathbf C=\nabla\times\mathbf F',[vecVC(q) '=' vecVC(pt)],...
+        ['D(P)=\left.' tx(D) '\right|_{P}=' tx(d)]}];
+    for j=jobs
+        L{end+1}=['C_' letters(j) '(P)=\left.' tx(C(j)) '\right|_{P}=' tx(c(j))]; %#ok<AGROW>  At most three coordinate rows.
+    end
+    L=[L resultVC('\mathbf C(P)',c)];
+end
+if ~rough || atPoint
+    mag=simplify(sqrt(sum(c.^2)));r.magnitude=mag;
+    r.answer=[r.answer resultVC(['\|\nabla\times\mathbf F\|' sub],mag)];
+    r.reuse(end+1,:)={'Curl magnitude',mag};
+    L=[L {'#Magnitude and rotation axis','\mathbf C=\nabla\times\mathbf F',...
+        ['\|\mathbf C\|=' rootSumVC(c) '=' tx(mag)]}];
+    if zeroVC(c)
+        L{end+1}='!Zero curl gives no preferred rotation axis.';
+    else
+        L{end+1}='\hat{\mathbf n}=\frac{\mathbf C}{\|\mathbf C\|},\quad\mathbf C\ne\mathbf 0';
+        if atPoint || isempty(intersect(symvar(c),q))
+            unit=simplify(c/mag);
+            L=[L resultVC('\hat{\mathbf n}',unit)];
+            r.answer=[r.answer {'#Unit axis where curl is nonzero'} resultVC('\hat{\mathbf n}',unit)];
+            r.reuse(end+1,:)={'Unit curl direction',unit};
+        end
+    end
+end
+if atPoint || kind~=1
+    r.answer{end+1}='#Field expressions';
+    if kind~=1,r.answer=[r.answer resultVC('\mathbf F',f)];end
+    if atPoint,r.answer=[r.answer resultVC(shortD,D) resultVC(shortC,C)];end
+end
+r.working=L;
+r.checks={'#Signs and scope','!Divergence adds matching derivatives. Curl subtracts crossed derivatives. Test field identities throughout the smooth domain.'};
+if planar
+    r.checks=[r.checks {'!Looking from positive z, positive curl means counterclockwise. Zero net outflow can coexist with rotation.','C_z=Q_x-P_y'}];
+else
+    r.checks{end+1}='C_y=-(R_x-P_z)=P_z-R_x';
+end
+if kind==2
+    r.checks=[r.checks {'!For a twice continuously differentiable potential the mixed terms cancel in curl. Divergence adds the pure second partials.',...
+        '\nabla\times\nabla\phi=\mathbf 0,\qquad\nabla\cdot\nabla\phi=\nabla^2\phi'}];
+elseif kind==3
+    r.checks=[r.checks {'!In rigid rotation the curl is twice the angular velocity. Reversing the cross product reverses its sign.',...
+        '\nabla\cdot(\Omega\times\mathbf r)=0,\qquad\nabla\times(\Omega\times\mathbf r)=2\Omega'}];
+end
+if rough,r.checks{end+1}='!At a discontinuity use one-sided limits. These are ordinary derivatives on the smooth regions.';end
+r=operatorChecksVC(r,mine,mineCurl,d,c);
+end
+
+function line=opDerivativeVC(i,j,f,q,J)
+component='PQR';v=char(q(j));
+line=[component(i) '_' v '=\frac{\partial}{\partial ' v '}\left(' tx(f(i)) '\right)=' tx(J(i,j))];
+end
+
+function rows=interpretationVC(D,C,d,c,planar,atPoint)
+if zeroVC(D)
+    div='Solenoidal on the smooth domain. There is no net local outflow.';
+elseif atPoint && zeroVC(d)
+    div='Zero net outflow at this point. That alone cannot establish a solenoidal field.';
+elseif isAlways(d>0,'Unknown','false')
+    div='Positive divergence means net outward flow (source).';
+elseif isAlways(d<0,'Unknown','false')
+    div='Negative divergence means net inward flow (sink).';
+else
+    div='Where divergence is positive there is net outflow. Negative means net inflow.';
+end
+if zeroVC(C)
+    spin='Irrotational on the smooth domain. Zero curl alone does not settle global path independence around holes.';
+elseif atPoint && zeroVC(c)
+    spin='Curl vanishes at this point. That alone cannot establish an irrotational field.';
+elseif planar && isAlways(c(3)>0,'Unknown','false')
+    spin='Positive z curl points out of the page. Local rotation is counterclockwise.';
+elseif planar && isAlways(c(3)<0,'Unknown','false')
+    spin='Negative z curl points into the page. Local rotation is clockwise.';
+elseif planar
+    spin='Viewed from positive z, the sign of the last component sets the sense of rotation.';
+else
+    spin='Where curl is nonzero, its direction gives the local rotation axis by the right-hand rule.';
+end
+rows={['!' div],['!' spin]};
+end
+
+function r=operatorChecksVC(r,mine,mineCurl,d,c)
+if isempty(mine) && isempty(mineCurl),return;end
+if isscalar(mineCurl),c=c(3);end
+targets={d,c};answers={mine,mineCurl};names={'divergence','curl'};
+rank={'Correct','Numerical agreement','Inconclusive','Incorrect'};verdict=1;
+comparison={};
+for j=1:2
+    if isempty(answers{j}),continue;end
+    t=r;t.target=targets{j};t.checks={};
+    t=checkVC(answers{j},t);
+    verdict=max(verdict,find(strcmp(t.status,rank),1));
+    t.checks{1}=['#Your ' names{j} ' / ' t.status];
+    comparison=[comparison t.checks]; %#ok<AGROW>
+end
+r.status=rank{verdict};r.checks=[comparison r.checks];
+end
+
+function r=operatorGraphsVC(r,f,q,pt,span)
+% Keep the VC1 field arrows and add maps of the calculated quantities.
+r=graphsVC(r,f,q,pt,[],[],span,'field');
+if isempty(r.plot),return;end
+if contains(char(f),{'piecewise(','abs(','sign('})
+    r.checks{end+1}='!Only F is plotted. Check derivatives separately at joins and corners.';
+    return
+end
+try
+    g.d=numel(q);g.s=double(span);g.p=zeros(1,g.d);g.names={'x','y','z'};
+    g.showPoint=~isempty(pt);if g.showPoint,g.p=double(pt(:).');end
+    g.isLap=strcmp(r.mode,'laplacian');
+    ids=[1 2];slice='';curlLabel='Curl along z';
+    if g.d==3
+        if has(r.divergence,q(3))
+            if ~has(r.divergence,q(2)),ids=[1 3];elseif ~has(r.divergence,q(1)),ids=[2 3];end
+        end
+        j=setdiff(1:3,ids);slice=['   |   ' g.names{j} ' = ' num2str(g.p(j),5)];
+        curlLabel='Curl vectors in 3D';
+    end
+    t=linspace(-g.s,g.s,151);x=t+g.p(ids(1));y=t+g.p(ids(2));
+    pos=cell(1,g.d);[pos{ids(1)},pos{ids(2)}]=meshgrid(x,y);
+    if g.d==3,pos{j}=g.p(j)*ones(size(pos{ids(1)}));end
+    % A simplified derivative can be finite at a pole of the original field.
+    ok=true(size(pos{1}));
+    for k=1:g.d,ok=ok & isfinite(sampleDrawVC(f(k),q,pos));end
+    z=sampleDrawVC(r.divergence,q,pos);z(~ok)=NaN;
+    maps={z};
+    if g.d==2
+        % Plot the same field on each signed map with one scale for all arrows.
+        ix=16:15:136;
+        for k=1:2
+            g.pos{k}=pos{k}(ix,ix);
+        end
+        for k=1:2
+            g.vec{k}=sampleDrawVC(f(k),q,g.pos);
+        end
+        if ~g.isLap,z=sampleDrawVC(r.curl(3),q,pos);z(~ok)=NaN;maps{2}=z;end
+    elseif ~g.isLap
+        g.scalar=false;g.gradient=false;g.caption='\nabla \times F';
+        t=linspace(-g.s,g.s,5);g.pos=cell(1,3);g.vec=cell(1,3);
+        [g.pos{:}]=meshgrid(t+g.p(1),t+g.p(2),t+g.p(3));
+        ok=true(size(g.pos{1}));
+        for k=1:3,ok=ok & isfinite(sampleDrawVC(f(k),q,g.pos));end
+        for k=1:3
+            z=sampleDrawVC(r.curl(k),q,g.pos);z(~ok)=NaN;g.vec{k}=z;
+        end
+    end
+    arrows=r.plot;
+    r.plot=@(ax,i,scale)drawOperatorsVC(ax,i,scale,arrows,g,ids,x,y,maps,slice);
+    r.graphs={'Vector field F','Divergence',curlLabel};
+    if g.isLap,r.graphs={'Gradient field','Laplacian'};end
+    r.checks{end+1}='!Compare the field arrows with the signed colours. Grey marks excluded samples. A zero at one point does not prove a field identity.';
+catch
+    r.checks{end+1}='!Only F could be sampled. Use the symbolic derivatives to check the result.';
+end
+end
+
+function drawOperatorsVC(ax,i,scale,arrows,g,ids,x,y,maps,slice)
+if i==1,arrows(ax,1,scale);return;end
+if i==3 && g.d==3,drawPageVC(ax,1,scale,g);return;end
+ink=[.10 .18 .27];z=maps{i-1};ok=isfinite(z);values=z(ok);
+if i==2
+    name='\nabla \cdot F';if g.isLap,name='\nabla^2 \phi';end
+    key='Blue (sink)    |    White (zero)    |    Orange (source)';
+else
+    name='(\nabla \times F)_z';key='Blue (clockwise)    |    Orange (counterclockwise)';
+end
+cla(ax);imagesc(ax,[x(1) x(end)],[y(1) y(end)],z,'AlphaData',double(ok));
+set(ax,'YDir','normal','Color',[.77 .79 .81],'FontUnits','pixels',...
+    'FontSize',round(13*scale),'XColor',ink,'YColor',ink,'Box','on','Layer','top');
+colormap(ax,interp1([-1 0 1],[.32 .64 .91;1 1 1;.99 .55 .19],linspace(-1,1,257)));
+if isempty(values)
+    key='No finite samples in this slice';
+else
+    peak=max(abs(values));if peak==0,peak=1;end
+    clim(ax,[-peak peak]);
+    if min(values)==max(values)
+        name=[name ' = ' num2str(values(1),6)];
+        key='Constant on the sampled region';
+        if i==3 && values(1)>0,key='Counterclockwise at every sample';end
+        if i==3 && values(1)<0,key='Clockwise at every sample';end
+    else
+        cb=colorbar(ax);cb.Color=ink;
+        if min(values)<0 && max(values)>0
+            hold(ax,'on');contour(ax,x,y,z,[0 0],'LineColor',ink,'LineWidth',1);hold(ax,'off');
+        end
+    end
+end
+if g.d==2
+    lengths=hypot(g.vec{1},g.vec{2});peak=max(lengths(isfinite(lengths)));
+    if ~isempty(peak) && peak>0
+        hold(ax,'on');drawArrowsVC(ax,g.pos,g.vec,.15*g.s/peak,ink,1.2,'F');hold(ax,'off');
+        if g.isLap,name=[name '   |   arrows show \nabla\phi'];else,name=[name '   |   arrows show F'];end
+    end
+end
+if g.showPoint && ok(76,76)
+    hold(ax,'on');plot(ax,g.p(ids(1)),g.p(ids(2)),'o','MarkerSize',8,...
+        'MarkerFaceColor',ink,'MarkerEdgeColor','w');hold(ax,'off');
+end
+axis(ax,'image');xlabel(ax,g.names{ids(1)},'Color',ink);ylabel(ax,g.names{ids(2)},'Color',ink);
+title(ax,{[name slice],key},'Interpreter','tex','Color',ink,'FontSize',round(11*scale));
+end
+
+function [D,C,J]=firstOperatorsVC(f,q)
+n=numel(q);
+J=sym(zeros(3));J(1:n,1:n)=jacobian(f,q);
+D=simplify(trace(J));
+C=simplify([J(3,2)-J(2,3),J(1,3)-J(3,1),J(2,1)-J(1,2)]);
+end
+
+function r=proofReportVC(method,point,guess,dim,preview)
+if ~isempty(point) || ~isempty(guess) || ~ismember(lower(dim),{'','auto','3d','3d (x,y,z)'})
+    error('VC:Proof','The general proof uses 3D without P or an answer check. Enter an explicit field for a calculation.');
+end
+r.mode='laplacian';r.inputWarning='';r.status='Preview';
+r.answer={};r.working={};r.checks={};r.graphs={};r.plot=[];r.reuse=cell(0,2);
+if method==3
+    field='\phi(x,y,z)';r.operation='curl(grad phi)';
+    tag='\nabla\times(\nabla\phi)';v=sym([0 0 0]);
+    meaning='!A smooth gradient field is irrotational.';
+else
+    field='\mathbf F(x,y,z)=(P,Q,R)';r.operation='div(curl F)';
+    tag='\nabla\cdot(\nabla\times\mathbf F)';v=sym(0);
+    meaning='!A smooth curl field is solenoidal.';
+end
+r.preview={'#What MATLAB read','!General identity in Cartesian coordinates. No sample field is assumed.',...
+    field,['!Operation - ' r.operation '. Assume continuous second partial derivatives.']};
+if preview,return;end
+r.result=v;r.expression=v;r.status='Calculated';
+r.answer=[resultVC(tag,v) {meaning}];r.working=mixedProofVC(method);
+r.checks={'#Proof check','!Prove the cancellation for arbitrary components. A single computed example only checks that example.'};
+end
+
+function L=mixedProofVC(method)
+% Use the order of application in subscripts and pair each mixed derivative.
+L={'#General proof','!Assume continuous second partial derivatives on the region. A subscript xy means x first, then y.',...
+    'u_{xy}=\partial_y(\partial_x u)=\partial_x(\partial_y u)=u_{yx}'};
+if method==3
+    L=[L {'\nabla\phi=(\phi_x,\phi_y,\phi_z)',...
+        '\nabla\times(\nabla\phi)=(\phi_{zy}-\phi_{yz},\ \phi_{xz}-\phi_{zx},\ \phi_{yx}-\phi_{xy})',...
+        '!The two orders agree in each component.',...
+        '\nabla\times(\nabla\phi)=(0,0,0)'}];
+else
+    L=[L {'\mathbf F=(P,Q,R),\quad\mathbf C=\nabla\times\mathbf F=(R_y-Q_z,P_z-R_x,Q_x-P_y)',...
+        '\nabla\cdot\mathbf C=\partial_x(R_y-Q_z)+\partial_y(P_z-R_x)+\partial_z(Q_x-P_y)',...
+        '=R_{yx}-Q_{zx}+P_{zy}-R_{xy}+Q_{xz}-P_{yz}',...
+        '=(R_{yx}-R_{xy})+(Q_{xz}-Q_{zx})+(P_{zy}-P_{yz})=0',...
+        '!Each pair cancels. The result is a scalar.'}];
+end
+end
+
+function r=secondVC(r,f,q,pt,m,pieces)
+n=numel(q);scalar=isscalar(f);
+axes='xyz';coords=axes(1:n);
+smoothOnly=pieces || contains(char(f),{'abs(','sign(','piecewise(','floor(','ceil(','round('});
+r.checks={'#Operator order','!Read inside out. In this course grad takes a scalar and returns a vector. Div takes a vector and returns a scalar. Curl takes and returns a 3D vector.',...
+    '!Work on the common smooth domain. The cancellation proofs assume continuous second partial derivatives.'};
+if m<=2 || m==7
+    if scalar
+        tag='\nabla^2\phi';symb='\phi';
+        L={'#Scalar Laplacian','!Sum the pure second partial derivatives. Treat parameters and time as fixed.'};
+        [g,steps]=gradientStepsVC(f,q);
+        r.gradient=g;r.reuse={'Gradient field',g};
+        if m==2
+            tag='\nabla\cdot(\nabla\phi)';
+            L=[steps {'#Divergence of the gradient','!Differentiate each gradient component in its matching coordinate.'}];
+        end
+    else
+        symb='\mathbf F';tag='\nabla^2\mathbf F';
+        L={'#Vector Laplacian','!Use the scalar Laplacian on each Cartesian component. Preserve the component order.'};
+    end
+    second=arrayfun(@(i)['\partial_{' i i '}'],coords,'UniformOutput',false);
+    L{end+1}=[tag '=\left(' strjoin(second,'+') '\right)' symb];
+    [lap,L]=lapStepsVC(f,q,L);
+    r.laplacian=lap;out=lap;titleText='Laplacian field';
+    if scalar
+        r.checks=[r.checks {'#Independent route',['\nabla\phi=' vecVC(g)]} resultVC('\nabla\cdot(\nabla\phi)',simplify(trace(jacobian(g,q)))) ...
+            {'!For an electrostatic potential V in a uniform medium, the electric field is minus its gradient.',...
+            '\mathbf E=-\nabla V,\qquad \rho=-\epsilon\nabla^2 V'}];
+    else
+        r.checks{end+1}='!For a second route, choose Vector identity to compute the gradient of divergence and the double curl independently.';
+    end
+else
+    L={};
+end
+if m==3
+    [g,L]=gradientStepsVC(f,q);
+    [~,out]=firstOperatorsVC(g,q);tag='\nabla\times(\nabla\phi)';titleText='Curl of gradient';
+    L=[L curlStepsVC(g,q,out,'\nabla\phi') mixedProofVC(m)];
+    r.gradient=g;r.reuse={'Gradient field',g};
+elseif m>=4
+    [D,C,J]=firstOperatorsVC(f,q);
+    r.divergence=D;r.curl=C;
+    if n==2
+        L=[L {'#Planar convention','!Embed F in 3D with zero third component and no z dependence. Report the two in-plane components of the double curl.'}];
+    end
+    if ismember(m,[5 7])
+        L=[L {'#Divergence first','!Match P with x, Q with y and R with z where present.'}];
+        for i=1:n,L{end+1}=opDerivativeVC(i,i,f,q,J);end %#ok<AGROW>
+        G=simplify(jacobian(D,q));r.gradDiv=G;
+        L=[L resultVC('D=\nabla\cdot\mathbf F',D) {'#Gradient of divergence'}];
+        for i=1:n
+            L{end+1}=['D_' axes(i) '=\partial_' axes(i) '\left(' tx(D) '\right)=' tx(G(i))]; %#ok<AGROW>
+        end
+        L=[L resultVC('\nabla D',G)];
+        r.reuse(end+1,:)={'Divergence field',D};
+        if m==7,r.reuse(end+1,:)={'Gradient of divergence',G};end
+        if m==5,out=G;tag='\nabla(\nabla\cdot\mathbf F)';titleText='Gradient of divergence';end
+    end
+    if ismember(m,[4 6 7])
+        L=[L curlStepsVC(f,q,C,'\mathbf F')];
+        r.reuse(end+1,:)={'Curl field',C};
+        xyz=[sym('x') sym('y') sym('z')];
+        [divC,cc,JC]=firstOperatorsVC(C,xyz);
+        if m==4
+            out=divC;tag='\nabla\cdot(\nabla\times\mathbf F)';titleText='Divergence of curl';
+            L=[L {'#Divergence of the curl','\mathbf C=\nabla\times\mathbf F'}];
+            for i=1:3
+                L{end+1}=['\partial_' axes(i) '\left(' tx(C(i)) '\right)=' tx(JC(i,i))]; %#ok<AGROW>
+            end
+            L=[L resultVC('\nabla\cdot\mathbf C',out) mixedProofVC(m)];
+        else
+            L=[L curlStepsVC(C,xyz,cc,'\mathbf C')];
+            cc=cc(1:n);r.curlCurl=cc;
+            if m==7,r.reuse(end+1,:)={'Double curl',cc};end
+            if m==6,out=cc;tag='\nabla\times(\nabla\times\mathbf F)';titleText='Double curl';end
+        end
+    end
+    if m==7
+        r.rhs=simplify(G-cc);r.residual=simplify(lap-r.rhs);
+        L=[L {'#Compare the two sides','\mathbf A=\nabla(\nabla\cdot\mathbf F)-\nabla\times(\nabla\times\mathbf F)'}];
+        for i=1:n
+            L{end+1}=['A_' axes(i) '=\left(' tx(G(i)) '\right)-\left(' tx(cc(i)) '\right)=' tx(r.rhs(i))]; %#ok<AGROW>
+        end
+        L=[L resultVC('\nabla^2\mathbf F-\mathbf A',r.residual)];
+        r.checks=[{'#Vector identity'} resultVC('\nabla^2\mathbf F',lap) resultVC('\mathbf A',r.rhs) ...
+            resultVC('\nabla^2\mathbf F-\mathbf A',r.residual) r.checks];
+    end
+end
+v=atVC(out,q,pt);r.expression=out;r.target=v;r.result=v;
+r.reuse=[{titleText,out};r.reuse];
+r.answer=resultVC(tag,out);
+if ~isempty(pt)
+    r.answer=[resultVC([tag '\big|_{P}'],v) {['P=' vecVC(pt)]} r.answer];
+    L=[L {'#Field before substitution'} resultVC(tag,out) {'#Substitute last',[vecVC(q) '=' vecVC(pt)]} resultVC([tag '\big|_{P}'],v)];
+    r.reuse(end+1,:)={'Result at P',v};
+else
+    L=[L {'#Result'} resultVC(tag,out)];
+end
+if scalar && m<=2
+    if zeroVC(out)
+        meaning='!The field is harmonic throughout each open region where the field is twice continuously differentiable.';
+    elseif ~isempty(pt) && zeroVC(v)
+        meaning='!The pure second derivatives cancel at P. Zero here alone does not establish harmonicity on a neighbourhood.';
+    elseif isAlways(v>0,'Unknown','false')
+        meaning='!Positive Laplacian means net outward flow of the gradient here. This alone does not establish a minimum.';
+    elseif isAlways(v<0,'Unknown','false')
+        meaning='!Negative Laplacian means net inward flow of the gradient here. This alone does not establish a maximum.';
+    else
+        meaning='!Harmonicity requires zero throughout the region. A positive value means net outflow of the gradient, a negative value means net inflow.';
+    end
+elseif m==3
+    meaning='!For a smooth potential, its gradient is irrotational.';
+elseif m==4
+    meaning='!For a smooth field, its curl is solenoidal.';
+elseif m==7
+    r.answer=[r.answer resultVC('\nabla(\nabla\cdot\mathbf F)-\nabla\times(\nabla\times\mathbf F)',r.rhs)];
+    if zeroVC(r.residual),meaning='!Both calculations agree on the smooth domain. Checks shows the component differences.';
+    else,meaning='!The symbolic comparison is inconclusive. Check the component differences and domain.';end
+elseif m==5
+    meaning='!The vector points toward increasing divergence wherever it is nonzero.';
+elseif m==6
+    meaning='!The second curl acts on the local rotation field. Compare with the gradient of divergence minus the vector Laplacian.';
+else
+    meaning='!The result is a vector. A zero vector throughout the region means every component is harmonic there.';
+end
+r.answer{end+1}=meaning;
+if smoothOnly
+    r.answer{end+1}='!These results apply on smooth interiors only. Check joins and corners separately.';
+end
+r.working=L;
+end
+
+function [lap,L]=lapStepsVC(f,q,L)
+names='PQR';lap=sym(zeros(size(f)));
+for k=1:numel(f)
+    if isscalar(f),label='\phi';else,label=names(k);end
+    if isscalar(f),L{end+1}='#Pure second derivatives';else,L{end+1}=['#Pure derivatives of ' label];end %#ok<AGROW>
+    terms=cell(1,numel(q));
+    for i=1:numel(q)
+        a=tx(q(i));first=diff(f(k),q(i));second=simplify(diff(first,q(i)));
+        terms{i}=['\left(' tx(second) '\right)'];
+        L{end+1}=[label '_{' a a '}=\partial_' a '\left(' tx(first) '\right)=' tx(second)]; %#ok<AGROW>
+        lap(k)=lap(k)+second;
+    end
+    lap(k)=simplify(lap(k));
+    L{end+1}=['\nabla^2 ' label '=' strjoin(terms,'+') '=' tx(lap(k))]; %#ok<AGROW>
+end
+end
+
+function L=curlStepsVC(f,q,C,label)
+if numel(q)==2,f(3)=sym(0);end
+if strcmp(label,'\mathbf C'),heading='#Curl of the curl';else,heading='#Take the curl';end
+L={heading,['\mathbf C=\nabla\times' label]};
+if strcmp(label,'\mathbf C'),L{2}='\mathbf C=\nabla\times\mathbf F';end
+if strcmp(label,'\mathbf E'),L={'#Curl of E','!Hold time fixed in the spatial derivatives.'};end
+if strcmp(label,'\mathbf H'),L={'#Curl of H','!Use the same spatial order for the magnetic field.'};end
+pairs=[3 2;1 3;2 1];axes='xyz';
+for j=1:3
+    a=pairs(j,1);b=pairs(j,2);
+    L{end+1}=['(\nabla\times' label ')_' axes(j) '=\partial_' axes(b) '\left(' tx(f(a)) '\right)-\partial_' axes(a) '\left(' tx(f(b)) '\right)=' tx(C(j))]; %#ok<AGROW>
+end
+L=[L resultVC(['\nabla\times' label],C)];
+end
+
+function r=secondGraphsVC(r,f,q,pt,span,m)
+% Identities with zero output need an algebraic proof, not a plot of zeros.
+if ismember(m,[3 4]),return;end
+if isscalar(f)
+    r=graphsVC(r,f,q,pt,[],[],span,'gradient');
+    if isempty(r.plot) || contains(char(f),{'piecewise(','abs(','sign('}),return;end
+    data=r;data.divergence=r.expression;
+    data=operatorGraphsVC(data,r.gradient,q,pt,span);
+    if numel(data.graphs)~=2,return;end
+    scalarPlot=r.plot;map=data.plot;idx=numel(r.graphs);
+    r.plot=@(ax,i,scale)drawSecondVC(ax,i,scale,scalarPlot,map,idx);
+    r.graphs{end+1}='Laplacian of phi';
+    r.checks{end+1}='!On the Laplacian map, orange means net outflow of the gradient and blue means net inflow. In 2D the arrows show the gradient.';
+else
+    r=graphsVC(r,f,q,pt,[],[],span,'field');
+    if isempty(r.plot) || contains(char(f),{'piecewise(','abs(','sign('}),return;end
+    captions={'\nabla^2 F','','','','\nabla(\nabla \cdot F)','\nabla \times (\nabla \times F)','\nabla^2 F'};
+    data=graphsVC(r,r.expression,q,pt,[],[],span,captions{m});
+    if isempty(data.plot),return;end
+    original=r.plot;result=data.plot;
+    r.plot=@(ax,i,scale)drawSecondVC(ax,i,scale,original,result,1);
+    r.graphs={'Vector field F',r.operation};
+    r.checks{end+1}='!Compare the directions of the original and resulting fields. Each graph scales its arrows separately.';
+end
+end
+
+function drawSecondVC(ax,i,scale,first,second,count)
+if i<=count,first(ax,i,scale);else,second(ax,count,scale);end
+end
+
+function s=maxwellFormVC(s)
+s.lecture='VC3';
+s.labels={'Electric field E','Magnetic field H','Permittivity','Permeability',...
+    'Charge density rho (optional)','Current density J (optional)'};
+s.pairs=3;s.heights=[46 46 32 32 32 42];s.choices=cell(1,6);
+s.operatorTex='\mathbf D=\epsilon\mathbf E,\quad\mathbf B=\mu\mathbf H';
+s.hint='Use [Fx,Fy,Fz] with x,y,z and time t. Blank sources are inferred. Presets replace all inputs.';
+s.note=['Positive constants only. Blanks use symbolic epsilon0 and mu0. To test zero sources, enter 0 and [0,0,0]. ' ...
+    'Use one smooth region at a time.'];
+s.presets={'Gauss - infer sources','Wave - check free space','Faraday - changing flux'};
+s.examples={{'[x^2,y,z]','[0,x,0]','','','',''},...
+    {'[cos(z-t),0,0]','[0,cos(z-t),0]','1','1','0','[0,0,0]'},...
+    {'[y,-x,0]','[0,0,t]','3','2','',''}};
+s.demo=s.examples{1};
+end
+
+function r=maxwellVC(v,preview,s)
+% Differential laws on one smooth Cartesian region of a uniform medium.
+r.mode='maxwell';r.inputWarning=s.inputWarning(v);
+r.status='Preview';r.result=[];r.target=[];r.answer={};r.working={};r.checks={};
+r.plot=[];r.graphs={};r.reuse=cell(0,2);r.preview={'#What MATLAB read'};
+q=[sym('x') sym('y') sym('z')];t=sym('t');r.q=q;
+if isempty(v{3}),v{3}='epsilon0';end
+if isempty(v{4}),v{4}='mu0';end
+labels={'\mathbf E','\mathbf H','\epsilon','\mu','\rho','\mathbf J'};
+count=[3 3 1 1 1 3];a=cell(1,6);
+for k=1:6
+    if k>4 && isempty(v{k}),continue;end
+    if contains(v{k},{'<','>','|','≤','≥','piecewise('})
+        error('VC:Smooth','Enter one smooth formula per field. Check interfaces separately.');
+    end
+    [a{k},src]=entryVC(v{k},s.labels{k});
+    if numel(a{k})~=count(k)
+        error('VC:Size','%s needs %d component(s). Use [Fx,Fy,Fz] for a vector.',s.labels{k},count(k));
+    end
+    r.preview=[r.preview echoVC(labels{k},src,a{k})];
+end
+r.field=[a{:}];
+ids=unique([q t reshape(symvar(r.field),1,[])],'stable');
+old=assumptions(ids);restore=onCleanup(@()restoreVC(ids,old));
+for k=1:numel(ids),assume(ids(k),'real');end
+for k=3:4
+    c=a{k};
+    if ~isempty(intersect(symvar(c),[q t])) || isAlways(c<=0,'Unknown','false')
+        error('VC:Medium','%s must be a positive constant independent of x,y,z,t.',s.labels{k});
+    end
+    if isequal(symvar(c),c),assumeAlso(c>0);end
+end
+[r.E,r.H,r.epsilon,r.mu,r.rhoGiven,r.JGiven]=a{:};
+r.preview{end+1}='!Uniform medium with positive permittivity and permeability. Use real, smooth fields away from interfaces and singularities.';
+if isempty(r.rhoGiven),r.preview{end+1}='!Infer the required charge density.';end
+if isempty(r.JGiven),r.preview{end+1}='!Infer the required current density.';end
+if preview,return;end
+r.D=r.epsilon*r.E;r.B=r.mu*r.H;
+Dt=simplify(diff(r.D,t));Bt=simplify(diff(r.B,t));
+% Share the spatial derivatives with Divergence and curl. Keep t fixed.
+[divE,CE,A]=firstOperatorsVC(r.E,q);
+[divH,CH,M]=firstOperatorsVC(r.H,q);
+rho=simplify(r.epsilon*divE);J=simplify(CH-Dt);
+divB=simplify(r.mu*divH);far=simplify(CE+Bt);
+r.result=struct('rho',rho,'J',J,'divB',divB,'faraday',far);
+r.reuse={'Required charge density',rho;'Required current density',J;'Electric displacement D',r.D;...
+    'Magnetic flux density B',r.B;'Curl E',CE;'Curl H',CH};
+r.answer=[{'#Required sources'} resultVC('\rho=\nabla\cdot\mathbf D',rho) ...
+    resultVC('\mathbf J=\nabla\times\mathbf H-\partial_t\mathbf D',J) ...
+    {'#Both must vanish'} resultVC('\nabla\cdot\mathbf B',divB) ...
+    resultVC('\nabla\times\mathbf E+\partial_t\mathbf B',far)];
+r.working=[{'#Build the fields','!Hold x,y,z fixed in the time derivatives.'} ...
+    resultVC('\mathbf D=\epsilon\mathbf E',r.D) resultVC('\partial_t\mathbf D',Dt) ...
+    resultVC('\mathbf B=\mu\mathbf H',r.B) resultVC('\partial_t\mathbf B',Bt) ...
+    {'#Gauss laws','!Add the three matching spatial derivatives. Electric divergence gives charge density. Magnetic divergence must vanish.',...
+    ['\nabla\cdot\mathbf D=' diagSumVC(r.epsilon*A) '=' tx(rho)],...
+    ['\nabla\cdot\mathbf B=' diagSumVC(r.mu*M) '=' tx(divB)]} ...
+    curlStepsVC(r.E,q,CE,'\mathbf E') curlStepsVC(r.H,q,CH,'\mathbf H') ...
+    {'#Faraday law','!The curl of E must oppose the rate of change of B.',...
+    ['\nabla\times\mathbf E+\partial_t\mathbf B=' vecVC(CE) '+' vecVC(Bt)]} ...
+    resultVC('\Delta_F',far) ...
+    {'#Ampere-Maxwell law','!Subtract the displacement current density to isolate the required free current density.',...
+    ['\mathbf J=\nabla\times\mathbf H-\partial_t\mathbf D=' vecVC(CH) '-' vecVC(Dt)]} resultVC('\mathbf J',J)];
+lhs={r.rhoGiven,divB,CE,r.JGiven};rhs={rho,sym(0),-Bt,J};
+names={'Electric Gauss','Magnetic Gauss','Faraday','Ampere-Maxwell'};
+tests={'\rho_{\rm given}-\nabla\cdot\mathbf D','\nabla\cdot\mathbf B',...
+    '\nabla\times\mathbf E+\partial_t\mathbf B','\mathbf J_{\rm given}-(\nabla\times\mathbf H-\partial_t\mathbf D)'};
+rank={'Correct','Numerical agreement','Inconclusive','Incorrect'};verdict=1;
+% Include time when checking a field that varies over space and time.
+active=intersect([q t],symvar(r.field),'stable');
+for k=1:4
+    if isempty(lhs{k})
+        msg='Inferred';
+    else
+        test=r;test.target=rhs{k};test.checks={};
+        if ~isempty(active),test.q=reshape(active,1,[]);end
+        test=checkVC(lhs{k},test);msg=test.status;
+        verdict=max(verdict,find(strcmp(rank,msg),1));
+        test.checks{1}=['#' names{k} ' / ' msg];
+        test.checks{2}=['\Delta=' tests{k}];
+        r.checks=[r.checks test.checks];
+    end
+    r.answer{end+1}=['!' names{k} ' / ' msg];
+end
+r.status=rank{verdict};
+if verdict==1
+    r.answer{end+1}='!The fields satisfy all four laws with the sources shown on their smooth domain.';
+else
+    r.answer{end+1}='!Check the differences in Checks. Changing charge or current alone cannot fix magnetic Gauss or Faraday.';
+end
+end
+
+function line=diagSumVC(K)
+terms=arrayfun(@(i)['\left(' tx(K(i,i)) '\right)'],1:3,'UniformOutput',false);
+line=strjoin(terms,'+');
+end
+
+function s=lineFormVC(s)
+s.lecture='VC4';
+s.labels={'Field f or [P,Q] or [P,Q,R]','Path C in travel order','Differential','From','To','Your integral (optional)'};
+s.pairs=4;s.heights=[42 53 32 32 32 32];
+s.operatorTex='ds=\Vert\mathbf r^{\prime}\Vert\,|dt| \qquad d\mathbf r=\mathbf r^{\prime}dt';
+s.hint='Use x limits for y=x^2 or t limits for [t,t^2]. For [1,0] -> [2,3] leave limits blank. Presets replace all inputs.';
+s.note=['For work choose F dot dr and enter [P,Q] for P dx + Q dy. Use 1 with ds for length. ' ...
+    'Pieces, one per line. Field x+y, -1 <= x < 2 or x+y | -1 | 2. Path [t,t], abs(t) <= 1 includes its limits.'];
+s.choices={[],[],{'ds','dx','dy','dz','F dot dr','f dr','F cross dr'},[],[],[]};
+s.presets={'Arc length - helix','Scalar field - dy','Work - straight legs','Circulation - closed curve','Scalar field - ds'};
+s.examples={{'1','[2*cos(t),2*sin(t),t]','ds','0','pi',''},...
+    {'x-y','y=x^3','dy','-1','2',''},...
+    {'[y,2*x]','[1,0] -> [2,3] -> [4,1]','F dot dr','','',''},...
+    {'[-y,x]','[cos(t),sin(t)]','F dot dr','0','2*pi',''},...
+    {'x^2+y','[t,2*t+1]','ds','0','2',''}};
+s.demo=s.examples{1};
+end
+
+function r=lineVC(v,preview,s)
+% A path and a differential define the integral. Reuse the VC field grammar.
+r.mode='line';r.status='Preview';r.result=[];r.target=[];r.inputWarning=s.inputWarning(v);
+r.answer={};r.working={};r.checks={};r.plot=[];r.graphs={};r.reuse=cell(0,2);
+[legs,p,pathRows,kind]=linePathVC(v{2},v{4},v{5});
+d=numel(legs(1).path);xyz=[sym('x') sym('y') sym('z')];q=xyz(1:d);
+if isempty(v{3}),v{3}='ds';end
+op=find(strcmpi(v{3},s.choices{3}),1);
+if isempty(op),error('VC:Measure','Choose the differential in the question.');end
+[f,fieldRows]=lineFieldVC(v{1},op,q);
+if d==2 && (op==4 || op==7 || ismember(xyz(3),symvar(f)) || ~isempty(regexp(v{1},'\<z\>','once')))
+    error('VC:Size','Use a 3D path for z, dz or F cross dr. Include a zero component if needed.');
+end
+if ismember(op,[5 7])
+    if numel(f)~=d,error('VC:Size','Match the path with [P,Q] or [P,Q,R]. For a scalar field select dx, dy, dz, ds or f dr.');end
+elseif ~isscalar(f)
+    error('VC:Size','Use one scalar for this differential. For work choose F dot dr.');
+end
+if ~ismember(p,q) && ismember(p,symvar(f))
+    error('VC:Path','Use spatial coordinates x,y,z in the field. The path supplies %s.',char(p));
+end
+[mine,mineRows]=optionalVC(v{6},'Your answer');
+sz=1;if op>=6,sz=d;end
+if ~isempty(mine) && numel(mine)~=sz,error('VC:Size','This integral needs %d component(s) in your answer.',sz);end
+r.field=f;r.q=q;r.parameter=p;r.operation=s.choices{3}{op};r.kind=kind;
+symbols={'f\,ds','f\,dx','f\,dy','f\,dz','\mathbf F\cdot d\mathbf r','f\,d\mathbf r','\mathbf F\times d\mathbf r'};
+tag=['\int_C ' symbols{op}];
+r.preview=[{'#What MATLAB read',tag} fieldRows pathRows mineRows ...
+    {'!Real Cartesian coordinates. Keep the original domain. Use a continuous, piecewise smooth path with no singularities.'}];
+if preview,return;end
+ids=unique([xyz p reshape(symvar([f mine legs.path legs.a legs.b]),1,[])],'stable');
+old=assumptions(ids);restore=onCleanup(@()restoreVC(ids,old));
+for j=1:numel(ids),assume(ids(j),'real');end
+r.status='Calculated';
+total=sym(zeros(1,sz));r.working={'#Choose the differential'};
+rules={'Use distance along C. For f = 1 this gives the arc length.',...
+    'Use the signed change in x. A vertical leg has dx = 0.',...
+    'Use the signed change in y. A horizontal leg has dy = 0.',...
+    'Use the signed change in z. A leg at constant height contributes zero.',...
+    'Work uses the component along the direction of travel. Match each component with its own displacement.',...
+    'Weight each component of the displacement by the same scalar.',...
+    'Keep the field first in the cross product. Swapping the factors reverses the sign.'};
+r.working{end+1}=['!' rules{op}];
+if op==5
+    form='P\,dx+Q\,dy';if d==3,form=[form '+R\,dz'];end
+    r.working{end+1}=['\mathbf F\cdot d\mathbf r=' form];
+end
+if strcmp(kind,'vertices')
+    r.working=[r.working {'!Use consecutive vertices A and B on each leg.',...
+        '\mathbf r(t)=A+t(B-A),\quad 0\leq t\leq 1'}];
+end
+count=numel(legs);sums=cell(1,count);L={};par=tx(p);
+for k=1:count
+    h=legs(k);a=h.a;b=h.b;path=h.path;
+    A=atVC(path,p,a);B=atVC(path,p,b);
+    vel=simplify(diff(path,p));
+    sub=simplify(subs(f,q,path));
+    lineDomainVC(path,sub,p,a,b,k);
+    if k==1,first=A;end
+    label=['I_{' num2str(k) '}'];
+    L{end+1}=['#Path ' num2str(k)]; %#ok<AGROW>
+    if strcmp(kind,'vertices')
+        delta=simplify(B-A);
+        L{end+1}=['\mathbf r(t)=' vecVC(A) '+t' vecVC(delta)]; %#ok<AGROW>
+        if d==2 && ~zeroVC(delta)
+            if zeroVC(delta(1))
+                L{end+1}=['x=' tx(A(1)) ',\quad dx=0']; %#ok<AGROW>
+            elseif isAlways(delta(1)~=0,'Unknown','false')
+                slope=simplify(delta(2)/delta(1));
+                L{end+1}=['m=\frac{\Delta y}{\Delta x}=\frac{' tx(delta(2)) '}{' tx(delta(1)) '}=' tx(slope)]; %#ok<AGROW>
+                L{end+1}=['y=y_A+m(x-x_A)=' tx(simplify(A(2)+slope*(q(1)-A(1))))]; %#ok<AGROW>
+            end
+        end
+    end
+    L=[L {['\mathbf r(' par ')=' vecVC(path)],...
+        ['\mathbf r(' tx(a) ')=' vecVC(A) ',\quad\mathbf r(' tx(b) ')=' vecVC(B)]}]; %#ok<AGROW>
+    coords='xyz';
+    for j=1:d
+        L{end+1}=['\frac{d' coords(j) '}{d' par '}=\frac{d}{d' par '}\left(' tx(path(j)) '\right)=' tx(vel(j))]; %#ok<AGROW>
+    end
+    L{end+1}=['d\mathbf r=' vecVC(vel) '\,d' par]; %#ok<AGROW>
+    mark='f';if ~isscalar(f),mark='\mathbf F';end
+    L=[L {['#Substitute on path ' num2str(k)]} resultVC([mark '(\mathbf r(' par '))'],sub)]; %#ok<AGROW>
+    switch op
+        case 1
+            speed=simplify(sqrt(sum(vel.^2)));
+            g=simplify(sub*speed);
+            L=[L {['ds=' rootSumVC(vel) '\,|d' par '|=' tx(speed) '\,|d' par '|'],...
+                ['f\,ds=' lineProductVC(sub,speed) '\,|d' par '|']}]; %#ok<AGROW>
+            % Keep directed bounds even for decreasing parameters. The two
+            % signs cancel for distance. Never take abs of the field itself.
+            if ~isAlways(b>=a,'Unknown','false')
+                g=simplify(sign(b-a)*g);
+                if isAlways(a>b,'Unknown','false')
+                    L{end+1}=['!Decreasing parameter. Use |d' char(p) '| = -d' char(p) ' with these bounds.']; %#ok<AGROW>
+                else
+                    L{end+1}='!Use sign(end - start) with the directed limits to integrate distance in either order.'; %#ok<AGROW>
+                end
+            end
+        case {2,3,4}
+            j=op-1;g=simplify(sub*vel(j));
+            L{end+1}=['f\,d' coords(j) '=' lineProductVC(sub,vel(j)) '\,d' par]; %#ok<AGROW>
+        case 5
+            parts=cell(1,d);
+            for j=1:d,parts{j}=lineProductVC(sub(j),vel(j));end
+            g=simplify(sum(sub.*vel));
+            L{end+1}=['\mathbf F\cdot\mathbf r^{\prime}=' strjoin(parts,'+')]; %#ok<AGROW>
+        case 6
+            g=simplify(sub*vel);
+            L{end+1}=['f\mathbf r^{\prime}=\left(' tx(sub) '\right)' vecVC(vel)]; %#ok<AGROW>
+        case 7
+            g=simplify(cross(sub,vel));
+            L{end+1}=['\mathbf F\times\mathbf r^{\prime}=' vecVC(sub) '\times' vecVC(vel)]; %#ok<AGROW>
+    end
+    L=[L resultVC(['g(' par ')'],g)]; %#ok<AGROW>
+    [val,detail]=lineIntegralVC(g,p,a,b,k);
+    legs(k).integrand=g;legs(k).value=val;legs(k).velocity=vel;legs(k).along=sub;
+    sums{k}=['\left(' vecVC(val) '\right)'];
+    total=total+val;
+    L=[L detail resultVC(label,val)]; %#ok<AGROW>
+end
+total=simplify(total);r.legs=legs;r.result=total;r.target=total;
+r.start=first;r.finish=B;
+if count>1,L=[L {'#Add the directed legs',['I=' strjoin(sums,'+')]}];end
+r.working=[r.working L {'#Result'} resultVC(tag,total)];
+r.answer=[resultVC(tag,total) {['A=' vecVC(first) ',\quad B=' vecVC(B)],['!' rules{op}]}];
+if op==1
+    rev=total;msg='Distance is independent of direction. A signed field can still have a negative integral.';
+else
+    rev=-total;msg='Reversing the path changes the sign, including for a scalar field with dx, dy or dz.';
+end
+r.reverse=rev;r.checks=[{'#Reverse the path',['!' msg]} resultVC('I_{-C}',rev)];
+if zeroVC(first-B)
+    r.checks{end+1}='!The path is closed. Returning to the start alone does not force the integral to vanish.';
+end
+if op==5
+    r.checks{end+1}='!Different work on two paths with the same endpoints proves path dependence. Agreement on two paths alone is insufficient.';
+end
+r.reuse={'Integral',total;'Start point',first;'End point',B};
+if count==1
+    r.reuse=[r.reuse;{'Path',path;'Path derivative',vel;'Field along path',sub;'Integrand',g}];
+else
+    for j=1:count,r.reuse(end+1,:)={['Leg ' num2str(j) ' integral'],legs(j).value};end
+end
+if contains(char(total),'int(')
+    r.status='Inconclusive';
+    r.answer{end+1}='!An integral remains unevaluated. Check the setup and bounds by hand.';
+elseif ~isempty(mine)
+    r=checkVC(mine,r);
+end
+r=lineGraphsVC(r,legs,p);
+end
+
+function txt=lineProductVC(a,b)
+txt=['\left(' tx(a) '\right)\left(' tx(b) '\right)'];
+end
+
+function [f,rows]=lineFieldVC(raw,op,q)
+% Accept a linear differential form directly as well as a component list.
+if ~isempty(regexp(raw,'\<d[xyz]\>','once'))
+    if op~=5,error('VC:Form','Choose F dot dr for a sum such as y*dx + x*dy.');end
+    [u,src]=entryVC(raw,'Differential form');
+    ds=[sym('dx') sym('dy') sym('dz')];vars=ds(1:numel(q));
+    if ~isscalar(u) || (numel(q)==2 && has(u,ds(3)))
+        error('VC:Form','Match the differentials to the coordinates of the path.');
+    end
+    f=simplify(jacobian(u,vars));
+    if ~isempty(intersect(symvar(f),vars)) || ~zeroVC(simplify(u-sum(f.*vars)))
+        error('VC:Form','Use a linear sum P*dx + Q*dy or give the field as [P,Q].');
+    end
+    rows=[echoVC('\omega',src,u) resultVC('\mathbf F',f)];return
+end
+[f,src,cut,labels]=fieldVC(raw,9);
+mark='f';if ~isscalar(f),mark='\mathbf F';end
+if isempty(cut)
+    rows=echoVC([mark vecVC(q)],src,f);
+else
+    rows={};
+    for k=1:numel(src)
+        rows=[rows echoVC(mark,src{k},labels.values{k}) labels.regions(k)]; %#ok<AGROW>
+    end
+    rows{end+1}='!The field is zero outside the listed regions unless an otherwise row is given.';
+end
+end
+
+function lineDomainVC(path,along,p,a,b,k)
+% Catch singularities before multiplying by a vanishing differential.
+if contains(char(path),{'sign(','floor(','ceil(','round(','heaviside('})
+    error('VC:Path','Check for jumps in the path. Enter connected, smooth pieces separately with their t intervals.');
+end
+z=[path along];
+if ~isempty(symvar([a b])),return;end
+for c=[a (a+b)/2 b]
+    try
+        atVC(z,p,c);
+    catch
+        error('VC:Domain','Check the field and the path at %s = %s on leg %d. Use regular intervals.',char(p),char(c),k);
+    end
+end
+if ~contains(char(z),'/') || ~all(ismember(symvar(z),p)),return;end
+[~,den]=numden(z);
+for j=1:numel(den)
+    if ~ismember(p,symvar(den(j))),continue;end
+    try
+        co=sym2poly(den(j));c=roots(co);
+    catch
+        continue
+    end
+    bounds=sort(double([a b]));
+    if any(imag(c)==0 & real(c)>=bounds(1) & real(c)<=bounds(2))
+        error('VC:Domain','A denominator vanishes along leg %d. Check for a singularity before integrating.',k);
+    end
+end
+end
+
+function [v,L]=lineIntegralVC(g,p,a,b,k)
+par=tx(p);v=sym(zeros(size(g)));
+L={['#Integrate on path ' num2str(k)]};
+for j=1:numel(g)
+    u=g(j);prefix='';
+    if numel(g)>1,prefix=['I_{' num2str(k) ',' num2str(j) '}='];end
+    L{end+1}=[prefix '\int_{' tx(a) '}^{' tx(b) '}\left(' tx(u) '\right)\,d' par]; %#ok<AGROW>
+    val=simplify(int(u,p,a,b));
+    if contains(char(val),{'NaN','Inf','undefined','infinity'}) || ...
+            (isempty(symvar(val)) && ~contains(char(val),'int(') && ~realFiniteVC(val))
+        error('VC:Integral','No real finite value on leg %d. Check the original domain and the limits.',k);
+    end
+    v(j)=val;
+    % Only show endpoint subtraction when it reproduces the definite value.
+    matched=false;
+    if ~contains(char(u),{'piecewise(','sign(','floor(','ceil('})
+        try
+            H=int(u,p);
+            if ~contains(char(H),'int(')
+                hi=atVC(H,p,b);lo=atVC(H,p,a);
+                matched=zeroVC(simplify(hi-lo-val));
+            end
+        catch
+            matched=false;
+        end
+    end
+    if matched
+        L{end+1}=['=\left[' tx(H) '\right]_{' tx(a) '}^{' tx(b) '}']; %#ok<AGROW>
+        L{end+1}=['=\left(' tx(hi) '\right)-\left(' tx(lo) '\right)=' tx(val)]; %#ok<AGROW>
+    else
+        L{end+1}='!Evaluated as a definite integral. Split at any changes of formula before using antiderivatives by hand.'; %#ok<AGROW>
+        L{end+1}=['=' tx(val)]; %#ok<AGROW>
+    end
+end
+end
+
+function [legs,par,rows,kind]=linePathVC(raw,low,high)
+% Keep the supplied direction. Only straight legs use an automatic [0,1].
+if isempty(raw),error('VC:Path','Enter [t,t^2], y=x^2 or a sequence of vertices.');end
+raw=strrep(strrep(raw,char(8594),'->'),'->',newline);
+if startsWith(raw,'[') && endsWith(raw,']') && sum(raw=='[')==1
+    raw=strrep(raw,';','];['); % Also accept a matrix of vertices.
+end
+lines=regexp(raw,'[;\r\n]+','split');n=numel(lines);
+par=sym('t');legs=struct('path',{},'a',{},'b',{});
+xyz=[sym('x') sym('y') sym('z')];
+if contains(raw,{'<','>','|',char(8804),char(8805)})
+    if ~isempty(low)||~isempty(high),error('VC:Path','Leave both limits blank when each path piece has its own bounds.');end
+    kind='pieces';[legs,rows]=piecePathVC(lines,par,xyz);return
+end
+if n>1
+    if ~isempty(low)||~isempty(high),error('VC:Path','Leave both limits blank for vertices. Their order sets the direction.');end
+    if n>17,error('VC:Path','Use at most 17 vertices at once.');end
+    kind='vertices';rows={'!Join consecutive vertices by straight segments in the order entered.'};
+    for k=1:n
+        [v,src]=entryVC(strtrim(lines{k}),'P');
+        if isscalar(v) || ~isempty(intersect(symvar(v),[xyz par])) || (k>1 && numel(v)~=numel(prev))
+            error('VC:Path','Use constant vertices of matching dimension, e.g. [1,2] -> [3,0] -> [0,0].');
+        end
+        rows=[rows echoVC(sprintf('P_{%d}',k-1),src,v)]; %#ok<AGROW>
+        if k>1
+            legs(k-1)=struct('path',prev+par*(v-prev),'a',sym(0),'b',sym(1));
+        end
+        prev=v;
+    end
+    return
+end
+if isempty(low)||isempty(high),error('VC:Path','Enter both limits in the direction of travel. For a segment enter two vertices on separate lines.');end
+graph=regexp(raw,'^([xy])\s*=\s*(.+)$','tokens','once');
+if ~isempty(graph)
+    kind='graph';dep=graph{1};j=1+strcmp(dep,'y');par=xyz(3-j);
+    [v,src]=entryVC(graph{2},'Graph');
+    if ~isscalar(v)||~isempty(intersect(symvar(v),[xyz(j) xyz(3) sym('t')]))
+        error('VC:Path','Use y as a function of x or x as a function of y. For a parameter use [x(t),y(t)].');
+    end
+    path=[par par];path(j)=v;
+    rows=[echoVC(dep,src,v) {['\mathbf r(' tx(par) ')=' vecVC(path)]}];
+else
+    kind='parametric';
+    label=regexp(raw,'^r\s*\(\s*([A-Za-z]\w*)\s*\)\s*=','tokens','once');
+    if ~isempty(label)
+        par=entryVC(label{1},'Parameter');
+        if ~isequal(symvar(par),par)||ismember(par,xyz)
+            error('VC:Path','Use a parameter other than x, y or z, e.g. r(u)=[u,u^2].');
+        end
+    end
+    raw=regexprep(raw,'^r\s*(?:\(\s*[A-Za-z]\w*\s*\))?\s*=\s*','');
+    [path,src]=pathVectorVC(raw,xyz);
+    if ~isempty(symvar(path)) && ~any(has(path,par),'all')
+        error('VC:Path','The path does not contain %s. Use [t,t^2] or specify the parameter, e.g. r(u)=[u,u^2].',char(par));
+    end
+    rows=echoVC(['\mathbf r(' tx(par) ')'],src,path);
+end
+[a,sa]=entryVC(low,'Start');[b,sb]=entryVC(high,'End');
+if ~isscalar(a)||~isscalar(b)||~isempty(intersect(symvar([a b]),[xyz par]))
+    error('VC:Path','Both limits must be scalar constants independent of the coordinates and the path parameter.');
+end
+legs=struct('path',path,'a',a,'b',b);
+rows=[rows echoVC([tx(par) '_{\rm start}'],sa,a) echoVC([tx(par) '_{\rm end}'],sb,b)];
+end
+
+function [path,src]=pathVectorVC(raw,xyz)
+[path,src]=entryVC(strtrim(raw),'Path');
+if isscalar(path)||~isempty(intersect(symvar(path),xyz))
+    error('VC:Path','Use [t,t^2] or [cos(t),sin(t),t]. For a coordinate graph use y=x^2 or x=y^2.');
+end
+end
+
+function [legs,rows]=piecePathVC(lines,par,xyz)
+% Check neighbouring intervals and geometry. Never add a fictitious connector.
+if numel(lines)>16,error('VC:Path','Use at most 16 path pieces.');end
+legs=struct('path',{},'a',{},'b',{});rows={};openEnd=false;
+for k=1:numel(lines)
+    row=strtrim(lines{k});depth=cumsum(ismember(row,'([')-ismember(row,')]'));
+    sep=find(depth==0 & ismember(row,',|'),1);
+    if isempty(sep),error('VC:Path','Give each piece a path and interval, e.g. [t,0], 0 <= t < 1.');end
+    [v,src]=pathVectorVC(row(1:sep-1),xyz);
+    try
+        [interval,d]=FourierTransform('@timeintervals',['0' row(sep:end)]);
+    catch err
+        error('VC:Path','Path row %d. %s',k,err.message);
+    end
+    if ~isscalar(d)||d.other||~realFiniteVC([d.lo d.hi])||zeroVC(d.hi-d.lo)
+        error('VC:Path','Give each piece a finite interval of positive width with numerical endpoints.');
+    end
+    openEnd=openEnd || ~d.lc || ~d.rc;
+    first=atVC(v,par,d.lo);last=atVC(v,par,d.hi);
+    if k>1
+        if ~zeroVC(d.lo-legs(k-1).b)||(~closed && ~d.lc)
+            error('VC:Path','Use increasing consecutive intervals with no gaps or overlaps. Include each join in at least one piece.');
+        end
+        if numel(prev)~=numel(first)||~zeroVC(simplify(first-prev))
+            error('VC:Path','Path row %d does not start where the preceding piece ends. Check both endpoints.',k);
+        end
+    end
+    rows=[rows echoVC(sprintf('\\mathbf r_{%d}(t)',k),src,v) interval]; %#ok<AGROW>
+    legs(k)=struct('path',v,'a',d.lo,'b',d.hi);
+    prev=last;closed=d.rc;
+end
+if openEnd
+    rows{end+1}='!Open ends use the limiting positions of the smooth pieces.';
+end
+end
+
+function r=lineGraphsVC(r,legs,par)
+% Sample each directed leg separately. Never draw a chord between legs.
+n=numel(legs);d=numel(legs(1).path);g.curves=cell(1,n);g.var=char(par);
+try
+    for k=1:n
+        h=legs(k);bounds=[h.a h.b];
+        if ~isempty(symvar(bounds)) || ~all(ismember(symvar(h.path),par))
+            r.checks{end+1}='!Use numerical path parameters and limits to see the direction of travel.';
+            return
+        end
+        t=linspace(double(h.a),double(h.b),401).';p=zeros(numel(t),d);
+        for j=1:d,p(:,j)=sampleDrawVC(h.path(j),par,{t});end
+        step=vecnorm(diff(p),2,2);
+        if any(~isfinite(p),'all') || max(step)>.2*sum(step)
+            r.checks{end+1}='!The sampled path has a gap or a large jump. Check the domain or split the curve into shorter pieces.';
+            return
+        end
+        g.curves{k}=p;
+    end
+catch
+    r.checks{end+1}='!Path sampling unavailable. Check the parametrisation and its endpoints in Working.';
+    return
+end
+r.graphs={'Path C and direction'};
+r.checks{end+1}='!Check the start, end and direction along C. The arrows show travel along the path, not field vectors.';
+g.range=sprintf('%d directed legs',n);
+if n==1
+    g.range=sprintf('%s = %.5g to %.5g',g.var,t(1),t(end));
+    f=h.integrand;
+    if isscalar(f) && t(1)~=t(end) && all(ismember(symvar(f),par)) && ...
+            ~contains(char(f),{'piecewise(','sign(','floor(','ceil(','round('})
+        try
+            z=sampleDrawVC(f,par,{t});
+            if all(isfinite(z)) && max(abs(diff(z)))<=.2*sum(abs(diff(z)))
+                g.t=t;g.z=z;r.graphs{2}=['Integrand g(' g.var ')'];
+                r.checks{end+1}='!The second graph shows the final integrand from Working. Read its parameter from the first limit to the last.';
+            end
+        catch
+            % An unsampled integrand does not prevent showing the path.
+        end
+    end
+end
+r.plot=@(ax,i,scale)drawLineVC(ax,i,scale,g);
+end
+
+function drawLineVC(ax,page,scale,g)
+teal=[0 .39 .38];orange=[.82 .28 .04];ink=[.10 .18 .27];
+cla(ax,'reset');hold(ax,'on');grid(ax,'on');
+set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
+    'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+if page==2
+    plot(ax,g.t,g.z,'Color',teal,'LineWidth',2);yline(ax,0,':','Color',ink);
+    if g.t(1)>g.t(end),ax.XDir='reverse';end
+    span=abs(g.t(end)-g.t(1));xlim(ax,sort(g.t([1 end])).'+[-1 1]*.04*span);
+    z=[min([0;g.z(:)]) max([0;g.z(:)])];pad=.1*diff(z);if pad==0,pad=1;end
+    ylim(ax,z+[-pad pad]);xlabel(ax,g.var);ylabel(ax,['g(' g.var ')']);
+    title(ax,{'Integrand after substitution',g.range},'Interpreter','none','Color',ink);
+    hold(ax,'off');return
+end
+points=vertcat(g.curves{:});lo=min(points,[],1);hi=max(points,[],1);
+span=max(hi-lo);if span==0,span=1;end
+d=size(points,2);draw=@plot;
+if d==3,draw=@plot3;view(ax,35,24);end
+for k=1:numel(g.curves)
+    p=g.curves{k};coords=num2cell(p,1);
+    draw(ax,coords{:},'Color',teal,'LineWidth',2,'HandleVisibility','off');
+    % Locate direction arrows by distance along the curve, even for uneven speed.
+    arc=[0;cumsum(vecnorm(diff(p),2,2))];len=arc(end);
+    if len<.02*span,continue;end
+    keep=[true;diff(arc)>0];count=min(4,max(1,round(len/span)));
+    at=((1:count).'-.5)*len/count;half=min(.07*span,.2*len/count);
+    tail=interp1(arc(keep),p(keep,:),at-half);
+    tip=interp1(arc(keep),p(keep,:),at+half);
+    if d==3
+        drawArrowsVC(ax,num2cell(tail,1),num2cell(tip-tail,1),1,orange,2.1,'Direction');
+    else
+        % A filled arrow stays legible at laptop scale. Keep it on the curve.
+        center=interp1(arc(keep),p(keep,:),at);
+        for j=1:count
+            u=tip(j,:)-tail(j,:);if norm(u)==0,continue;end
+            u=u/norm(u);normal=[-u(2) u(1)];sz=min(.022*span,.35*half);
+            tri=center(j,:)+sz*[1.3*u;-u+.8*normal;-u-.8*normal];
+            patch(ax,tri(:,1),tri(:,2),orange,'EdgeColor','w','LineWidth',.6,'HandleVisibility','off');
+        end
+    end
+end
+marks={'o','s'};names={'Start','End'};colors={ink,orange};ends=points([1 end],:);
+if norm(ends(1,:)-ends(2,:))<1e-10*span,names={'Start and end'};end
+for j=1:numel(names)
+    at=num2cell(ends(j,:));
+    handles(j)=draw(ax,at{:},marks{j},'MarkerFaceColor',colors{j},'MarkerEdgeColor','w',...
+        'MarkerSize',9,'DisplayName',names{j}); %#ok<AGROW>
+end
+legend(ax,handles,'Location','southoutside','Orientation','horizontal','TextColor',ink,'Color','white');
+daspect(ax,[1 1 1]);lo=lo-.12*span;hi=hi+.12*span;
+xlim(ax,[lo(1) hi(1)]);ylim(ax,[lo(2) hi(2)]);xlabel(ax,'x');ylabel(ax,'y');
+if d==3,zlim(ax,[lo(3) hi(3)]);zlabel(ax,'z');end
+title(ax,{['Path C   |   r(' g.var ')'],g.range},'Interpreter','none','Color',ink);
+hold(ax,'off');
+end

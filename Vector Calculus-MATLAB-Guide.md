@@ -4,7 +4,170 @@
 
 **Ctrl+click** [Math3.m](file:///C:/Users/lucas/OneDrive/Desktop/Obsidian%20Vault/Mathematics%203/MATLAB/Math3.m) → **Run** → **Vector Calculus**.
 
-**No calculators yet.** Start **VC1** with the tutor. Each new task will appear in this subject menu and in this guide as you study.
+## VC1 · Fields and derivatives
+
+| Topic → task | Enter | Result and limit |
+|---|---|---|
+| Fields and derivatives → **Field and point** | Scalar or vector, optional point $P$ | Field type, value and vector length where applicable. Use real Cartesian coordinates. |
+| Fields and derivatives → **Contours and level sets** | Scalar and optional level $c$ | Equation, with geometry when recognised. Blank $c$ gives the family. A plot shows only the chosen range or slice. |
+| Fields and derivatives → **Partial derivatives** | Scalar or vector, order, optional $P$ | First and pure second partials together, or a selected derivative. `x,y` means $x$ first, then $y$. |
+| Fields and derivatives → **Gradient and direction** | Scalar, optional $P$ and direction $\mathbf u$ | Gradient, length and steepest directions where defined. A nonzero $\mathbf u$ gives a rate per unit length. |
+| Fields and derivatives → **Potential from gradient** | Smooth vector field, optional proposed potential | Checks compatibility and tries to recover $\phi+C$. Check the domain separately, especially around holes. |
+
+> [!tip]- Entry, checks and reusing a result
+> - Run **Math3.m → Vector Calculus → Fields and derivatives** with Symbolic Math Toolbox. Use `x^2+y`, `[y,-x]` or `[x*y,y*z,z*x]`. Use the same coordinate order for $P$ and $\mathbf u$. Choose **3D** if a coordinate is implicit. Other symbols are real constants.
+> - For the first four tasks use one piece per line with one common coordinate, e.g. `x+y, -2 <= x < 1`. Also accepted are `x+y, abs(x) <= 1` and `x+y | -2 | 1` (bounds on $x$). Unspecified regions have value zero. Check differentiability at joins separately.
+> - **Preview** verifies the input. After your hand attempt, use **Working** for the paper steps and **Checks** for comparisons. For a single partial select the order first. For a gradient check leave $\mathbf u$ blank. With $\mathbf u$ supplied, compare the scalar rate.
+> - **Copy result** can send the potential with $C=0$ to the gradient task and the gradient field to the point task. Paste it into the first box. Give parameters numerical values for graphs. **Plot +/-** sets the half-width around $P$ or the origin. 3D scalar plots show a labelled slice. Arrows use a common scale.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> Edit any field after selecting a preset. The examples below show the field and the relevant choices.
+>
+> **Field and point**
+> - **Point value - scalar** · `x^2-2*y` · P `[2,-1]`
+> - **Vector and length - 2D** · `[-2*y,x]` · P `[1,2]`
+> - **Vector and length - 3D** · `[y-z,z-x,x-y]` · P `[1,0,2]`
+>
+> **Contours and level sets**
+> - **Level lines - affine** · `2*x-3*y`
+> - **Level curves - shifted circles** · `(x+1)^2+(y-2)^2` · c `4`
+> - **Level surfaces - spheres** · `x^2+y^2+(z-1)^2` · c `5`
+>
+> **Partial derivatives**
+> - **Partial derivatives - vector** · `[x^2*y, y*z^2, x+z]` · order `All first and pure second`
+> - **Mixed partial - scalar** · `x*exp(x*y)` · order `x,y`
+> - **Second partial - at a point** · `[x*y^3,x^2-y]` · order `y,y` · P `[2,1]`
+>
+> **Gradient and direction**
+> - **Gradient - at a point** · `x^2+3*y^2` · P `[1,-1]`
+> - **Directional rate - oblique** · `sin(x)+x*y` · P `[0,2]` · u `[3,4]`
+> - **Gradient - three coordinates** · `exp(x-y)*cos(z)` · P `[0,1,pi/3]`
+>
+> **Potential from gradient**
+> - **Recover potential - 2D** · `[2*x+y,x+cos(y)]`
+> - **Recover potential - 3D** · `[y+z,x+2*y,x+3*z^2]`
+> - **Compatibility - test a field** · `[-2*y,x]`
+
+> [!note]- VC1 lecture and practice pages · check after attempting
+> Each pair is the same question. Cover the visible answer under Example 3.
+> - [[VC1 - Fields, Partial Derivatives and Gradients.pdf#page=15|Example 3 · p. 15]] · [[VC1 - Practice.pdf#page=1|Practice p. 1]]
+> - [[VC1 - Fields, Partial Derivatives and Gradients.pdf#page=33|Example 7 · p. 33]] · [[VC1 - Practice.pdf#page=2|Practice p. 2]]
+> - [[VC1 - Fields, Partial Derivatives and Gradients.pdf#page=52|Example 9 · p. 52]] · [[VC1 - Practice.pdf#page=3|Practice p. 3]]
+> - [[VC1 - Fields, Partial Derivatives and Gradients.pdf#page=57|Example 11 · p. 57]] · [[VC1 - Practice.pdf#page=4|Practice p. 4]]
+> - [[VC1 - Fields, Partial Derivatives and Gradients.pdf#page=62|Example 13 · p. 62]] · [[VC1 - Practice.pdf#page=5|Practice p. 5]]
+
+## VC2 · Divergence and curl
+
+**Fields and derivatives → Divergence and curl** · Enter `[P,Q]` or `[P,Q,R]`. Both results are calculated before substituting the optional point.
+
+| Result | Check your answer | Main limit |
+|---|---|---|
+| Divergence $\nabla\cdot\mathbf F$ | One scalar | Zero at one point cannot establish a solenoidal field. |
+| Curl $\nabla\times\mathbf F$ | Three components. In 2D the signed $z$ component alone also works. | A magnitude loses direction. Zero at one point cannot establish an irrotational field. |
+
+> [!tip]- Entry, checks and reusing a result
+> - **Given** defaults to **Vector field F**. For **Gradient of scalar phi**, enter just $\phi$. For **Angular velocity x r**, enter a constant three-component $\boldsymbol\omega$ for $\mathbf F=\boldsymbol\omega\times\mathbf r$.
+> - Use real Cartesian coordinates. Write `x*y` for a product. For pieces use one coordinate throughout, e.g. `[x*y,y], -2 <= x < 1` per line. Check joins separately.
+> - **Preview** verifies component order. Enter either or both proposed results at the same point, or formulas if the point is blank. To work in stages, paste **Copy result → Gradient field** from VC1 as **Vector field F**. You can also copy the field, divergence or curl onward.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> All use **Auto**, a plot half-width of `3` and blank answer checks.
+> - **Divergence and curl - 3D** · Vector field F `[x*y+z, y^2-z, x*z+y]` · point `[1,-1,2]`
+> - **Planar curl - signed** · Vector field F `[x^2-2*y, 3*x-y]`
+> - **Gradient then divergence** · Gradient of scalar phi `x^2*y+sin(z)` · point `[2,1,pi/3]`
+> - **Rotation - axis and curl** · Angular velocity x r `[1,-2,2]`
+
+> [!note]- VC2 lecture and practice pages · check after attempting
+> Each pair is the same question. Check pages refer to the lecture.
+> - [[VC2 - Divergence and Curl.pdf#page=3|EM 26.3:6 · p. 3]] · [[VC2 - Practice.pdf#page=1|Practice p. 1]] · Check [[VC2 - Divergence and Curl.pdf#page=4|p. 4]], [[VC2 - Divergence and Curl.pdf#page=6|p. 6]]
+> - [[VC2 - Divergence and Curl.pdf#page=17|Example 4(b) · p. 17]] · [[VC2 - Practice.pdf#page=2|Practice p. 2]] · Check [[VC2 - Divergence and Curl.pdf#page=19|p. 19]]
+> - [[VC2 - Divergence and Curl.pdf#page=20|Example 5 · p. 20]] · [[VC2 - Practice.pdf#page=3|Practice p. 3]] · Check [[VC2 - Divergence and Curl.pdf#page=22|p. 22]]
+> - [[VC2 - Divergence and Curl.pdf#page=33|Example 9(c) · p. 33]] · [[VC2 - Practice.pdf#page=4|Practice p. 4]] · Check [[VC2 - Divergence and Curl.pdf#page=35|p. 35]]
+> - [[VC2 - Divergence and Curl.pdf#page=38|Example 11 · p. 38]] · [[VC2 - Practice.pdf#page=5|Practice p. 5]] · Check [[VC2 - Divergence and Curl.pdf#page=40|p. 40]]
+> - [[VC2 - Divergence and Curl.pdf#page=43|Operator table · p. 43]] · [[VC2 - Practice.pdf#page=6|Practice p. 6]] · Check [[VC2 - Divergence and Curl.pdf#page=42|p. 42]] and [[Table of Formulas_Math3 2026.pdf#page=17|teacher’s table p. 17]]
+
+## VC3 · Laplacian, identities and Maxwell equations
+
+**Fields and derivatives → Laplacian and identities**
+
+| Operation | Enter | Result and limit |
+|---|---|---|
+| Laplacian or div(grad phi) | Scalar field | Sum of pure second partials. Harmonic if the sum vanishes throughout the region. |
+| Laplacian or Vector identity | Vector field | Componentwise Laplacian. **Vector identity** also checks both sides for a $C^2$ field. |
+| curl(grad phi) | Scalar field | Curl vector, including the $z$ component in 2D. Assumes continuous second partials. |
+| div(curl F) | Vector field | Scalar. A single example cannot prove the identity. |
+| grad(div F) or curl(curl F) | Vector field | Vector in the original dimension. Use Cartesian coordinates. |
+
+**Fields and derivatives → Maxwell equations**
+
+Enter $\mathbf E$ and $\mathbf H$ as three components each in $x,y,z,t$. Use a smooth region with constant positive permittivity $\epsilon$ and permeability $\mu$.
+
+| Result | Enter | Main limit |
+|---|---|---|
+| Charge $\rho$ and current $\mathbf J$ densities | Leave either source blank to find it, or enter a scalar $\rho$ and vector $\mathbf J$ to check them. | Also check magnetic Gauss and Faraday. |
+| Differential law checks | Use `0` and `[0,0,0]` to test for no sources. | Tests explicit fields. Derive equations for unknown functions on paper. |
+
+> [!tip]- Entry and checks
+> - For a general 3D proof of **curl(grad phi)** or **div(curl F)**, clear the field, point and answer. For an explicit field, compare your formula or your value at the chosen point. Check piece boundaries separately.
+> - To work in stages, copy **Gradient field** from **Gradient and direction** into **Divergence and curl**.
+> - Blank Maxwell constants use $\epsilon_0,\mu_0$. The wave preset uses normalised units. If given $\mathbf B$, enter $\mathbf H=\mathbf B/\mu$.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> **Laplacian and identities** · Auto coordinates, plot half-width `3`, no answer supplied.
+> - **Scalar Laplacian** · `x^3*y-2*y^2` at `[1,2]`
+> - **Harmonic test** · `exp(x)*cos(y)`
+> - **Curl of a gradient** · `sin(x*y)+y*z^2`
+> - **Divergence of a curl** · `[x*y^2,sin(z*x),y*z]`
+> - **Vector identity** · `[x^2*y,z^2+x*y,x*z^2]`
+>
+> **Maxwell equations**
+> - **Gauss - infer sources** · E `[x^2,y,z]`, H `[0,x,0]`, constants and sources blank
+> - **Wave - check free space** · E `[cos(z-t),0,0]`, H `[0,cos(z-t),0]`, $\epsilon=\mu=1$, $\rho=0$, J `[0,0,0]`
+> - **Faraday - changing flux** · E `[y,-x,0]`, H `[0,0,t]`, $\epsilon=3$, $\mu=2$, sources blank
+
+> [!note]- VC3 lecture and practice pages · check after attempting
+> Each pair is the same question. Practice p. 1 has two completed rows. Cover the answers at the bottom right of Practice p. 2.
+> - [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=6|Operator table · p. 6]] · [[VC3 - Practice.pdf#page=1|Practice p. 1]] · Check [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=7|p. 7]]
+> - [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=8|Combinations · p. 8]] · [[VC3 - Practice.pdf#page=2|Practice p. 2]]
+> - [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=20|Example 2 · p. 20]] · [[VC3 - Practice.pdf#page=3|Practice p. 3]] · Check [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=22|p. 22]]
+> - [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=27|Divergence of a curl · p. 27]] · [[VC3 - Practice.pdf#page=4|Practice p. 4]]
+> - [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=29|Curl of a gradient · p. 29]] · [[VC3 - Practice.pdf#page=5|Practice p. 5]]
+> - [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=30|Maxwell table · p. 30]] · [[VC3 - Practice.pdf#page=6|Practice p. 6]] · Check [[Table of Formulas_Math3 2026.pdf#page=20|teacher’s table p. 20]]
+> - Lecture only · [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=18|Example 1 · p. 18]] · [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=31|Example 3 · p. 31]] · [[VC3 - Laplacian and Maxwell's Equations in Differential Form.pdf#page=39|Optional vector identity · p. 39]]
+
+## VC4 · Line integrals
+
+**Fields and derivatives → Line integrals** · Enter the field and path in travel order. Choose **Differential** from the integral. The slides use $d\vec s$ for $d\mathbf r$.
+
+| Result | Field and differential | Check or limit |
+|---|---|---|
+| Arc length or weighted length | `1` or a scalar field with **ds** | Reversing the path gives the same scalar. |
+| Signed coordinate integral | Scalar with **dx**, **dy** or **dz** | Reversal flips the sign. Use **dz** in 3D. |
+| Work or circulation | **F dot dr** with `[P,Q]` or `[P,Q,R]` | Scalar, signed. Match the path dimension. |
+| Vector integral | Scalar with **f dr** or vector with **F cross dr** | Reversal negates the vector. Cross product requires 3D. |
+
+> [!tip]- Paths, pieces and checks
+> - **Graph** · For `y=x^2+1` use **From** and **To** for $x$. For `x=y^2` use $y$. For `[t,t^3,2*t]` use $t$. To name another parameter, write `r(u)=[u,u^2]`.
+> - **Straight segments** · Enter consecutive vertices, e.g. `[2,0] -> [2,1] -> [0,1]`. Leave both limits blank. Repeat the first vertex to close a loop.
+> - **Path pieces** · Leave both limits blank. Use one row per piece, e.g. `[t,t^2], 0 <= t < 1` then `[t,1], 1 <= t <= 2`. Use consecutive finite numerical intervals in $t$ with matching positions at joins.
+> - **Field pieces** · Use one coordinate throughout, e.g. `x+y, -1 <= x < 2`, `x+y | -1 | 2` or `x+y, abs(x) <= 1`. Gaps are zero. For **F dot dr**, `y*dx+2*x*dy` also works as `[y,2*x]`.
+> - **Check** · Verify endpoints and direction, then compare your single-variable integrand and each segment in **Working**. Enter a scalar or vector in **Your integral** to check the total. Use real, continuous, piecewise smooth Cartesian paths in 2D or 3D. Exclude singularities and improper integrals.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> Each leaves **Your integral** blank.
+> - **Arc length - helix** · `1` · `[2*cos(t),2*sin(t),t]` · **ds** · `0` to `pi`
+> - **Scalar field - dy** · `x-y` · `y=x^3` · **dy** · `-1` to `2`
+> - **Work - straight legs** · `[y,2*x]` · `[1,0] -> [2,3] -> [4,1]` · **F dot dr** · limits blank
+> - **Circulation - closed curve** · `[-y,x]` · `[cos(t),sin(t)]` · **F dot dr** · `0` to `2*pi`
+> - **Scalar field - ds** · `x^2+y` · `[t,2*t+1]` · **ds** · `0` to `2`
+
+> [!note]- VC4 lecture and practice pages · check after attempting
+> Each pair is the same question. Cover the answers at the bottom of Example 5 in both PDFs.
+> - [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=11|Example 2 · p. 11]] · [[VC4 - Practice.pdf#page=1|Practice p. 1]] · Check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=12|p. 12]] and [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=13|p. 13]]
+> - [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=18|Example 5 (i)–(iii) · p. 18]] · [[VC4 - Practice.pdf#page=2|Practice p. 2]]
+> - [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=29|Example 7 · p. 29]] · [[VC4 - Practice.pdf#page=3|Practice p. 3]] · Check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=31|p. 31]] and [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=32|p. 32]]
+> - [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=36|Example 9 · p. 36]] · [[VC4 - Practice.pdf#page=4|Practice p. 4]] · Check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=38|p. 38]]
+> - Lecture only · [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=14|Example 3 · p. 14]] (check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=15|p. 15]]) · [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=16|Example 4 · p. 16]] (check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=17|p. 17]]) · [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=26|Example 6 (a, b) · p. 26]] (no printed solution)
 
 > [!example]- Lecture slides · VC1–VC7
 > - [[VC1 - Fields, Partial Derivatives and Gradients.pdf|VC1 · Fields, Partial Derivatives and Gradients]]
