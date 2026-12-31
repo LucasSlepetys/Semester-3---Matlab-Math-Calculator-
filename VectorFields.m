@@ -2210,6 +2210,7 @@ if n==1
         end
     end
 end
+[r,g]=fenceDataVC(r,g,legs,par);
 r.plot=@(ax,i,scale)drawLineVC(ax,i,scale,g);
 end
 
@@ -2218,6 +2219,9 @@ teal=[0 .39 .38];orange=[.82 .28 .04];ink=[.10 .18 .27];
 cla(ax,'reset');hold(ax,'on');grid(ax,'on');
 set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
     'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+if isfield(g,'fence') && page==g.fence.page
+    drawFenceVC(ax,g,scale);hold(ax,'off');return
+end
 if page==2
     plot(ax,g.t,g.z,'Color',teal,'LineWidth',2);yline(ax,0,':','Color',ink);
     if g.t(1)>g.t(end),ax.XDir='reverse';end
@@ -2267,4 +2271,146 @@ xlim(ax,[lo(1) hi(1)]);ylim(ax,[lo(2) hi(2)]);xlabel(ax,'x');ylabel(ax,'y');
 if d==3,zlim(ax,[lo(3) hi(3)]);zlabel(ax,'z');end
 title(ax,{['Path C   |   r(' g.var ')'],g.range},'Interpreter','none','Color',ink);
 hold(ax,'off');
+end
+
+function [r,g]=fenceDataVC(r,g,legs,par)
+% A height over a planar path. Never use the weighted integrand as height.
+n=numel(legs);f.z=cell(1,n);f.measure=r.operation;
+c=find(strcmp(f.measure,{'dx','dy','ds'}),1); % projected coordinate, or 3 for ds
+if isempty(c) || numel(r.q)~=2,return;end
+f.coord=c;
+for k=1:n
+    h=legs(k);height=h.along;
+    if ~all(ismember(symvar(height),par))
+        r.checks{end+1}='!Use numerical field parameters for the 3D fence.';
+        return
+    end
+    u=linspace(double(h.a),double(h.b),size(g.curves{k},1)).';
+    try
+        z=sampleDrawVC(height,par,{u});
+    catch
+        z=NaN;
+    end
+    if numel(z)~=numel(u) || any(~isfinite(z)) || max(abs(diff(z)))>.2*sum(abs(diff(z)))
+        r.checks{end+1}='!Fence unavailable. Check for jumps or singularities, or split the path at field changes.';
+        return
+    end
+    f.z{k}=z(:);
+end
+% Keep the same parameter on the wall, even if the projection folds back.
+v=tx(par);f.field=tx(r.field);
+f.path=['\mathbf r(' v ')'];
+if n==1
+    h=legs(1);
+    if strcmp(r.kind,'graph')
+        if strcmp(g.var,'x'),f.path=['y=' tx(h.path(2))];else,f.path=['x=' tx(h.path(1))];end
+    else
+        f.path=[f.path '=' vecVC(h.path)];
+    end
+else
+    f.path=[num2str(n) '\ \mathrm{legs}'];
+end
+f.form=['\int_C f\,' f.measure];f.value=tx(r.result);
+if c<3
+    coords='xy';active=coords(c);fixed=coords(3-c);
+    f.wall=[active 'z wall (' fixed ' = 0)'];
+    f.side=['(' active ',z)=(' active ',f(x,y))'];
+    f.projection=['(' active ',z)'];
+    if n==1
+        f.projection=[f.projection '=' vecVC([h.path(c) h.along])];
+    else
+        f.projection=[f.projection '=(' active '(' v '),f(\mathbf r(' v ')))'];
+    end
+    label=['3D fence and ' active 'z projection'];
+    info=['Green is the projection onto ' active 'z. Each strip uses signed ' f.measure ...
+        '. Backtracking can cancel, even when projected areas overlap.'];
+else
+    label='3D fence along C';
+    info='Use the curved fence itself. Each strip uses distance ds, so reversing the path has no effect.';
+end
+r.graphs{end+1}=label;f.page=numel(r.graphs);g.fence=f;
+r.checks=[r.checks {'#3D fence','!Blue is the path C. Orange shows height z = f(x,y), not the integrand g. Drag the 3D plot to rotate it.',...
+    ['!' info ' Heights below z = 0 count negatively.']}];
+end
+
+function drawFenceVC(ax,g,scale)
+f=g.fence;c=f.coord;
+blue=[.09 .33 .72];orange=[.79 .31 .045];green=[0 .45 .37];ink=[.10 .18 .27];
+set(ax,'Box','off','Projection','orthographic','SortMethod','depth');
+P=vertcat(g.curves{:});Z=vertcat(f.z{:});
+lo=min(P,[],1);hi=max(P,[],1);
+if c<3
+    j=3-c;lo(j)=min(lo(j),0);hi(j)=max(hi(j),0);
+end
+span=max(hi-lo);if span==0,span=1;end
+bottom=min([0;Z]);top=max([0;Z]);dz=top-bottom;if dz==0,dz=1;end
+% Independent strips on each leg. Dashed rays project parallel to one axis.
+for k=1:numel(g.curves)
+    p=g.curves{k};z=f.z{k};x=p(:,1);y=p(:,2);
+    if c<3
+        w=p;w(:,j)=0;
+        wall=verticalStripVC(ax,w,z,green,[.25 .78 .65],.42);
+        idx=round(linspace(1,numel(z),max(2,ceil(5/numel(g.curves)))));
+        for m=idx
+            plot3(ax,[x(m) w(m,1)],[y(m) w(m,2)],[z(m) z(m)],'--','Color',green,'LineWidth',1);
+        end
+    end
+    edge=verticalStripVC(ax,p,z,orange,[1 .59 .22],.61);
+    base=plot3(ax,x,y,zeros(size(x)),'Color',blue,'LineWidth',2.5);
+end
+names={'Path C','Fence height'};handles=[base edge];
+if c<3,names{3}=f.wall;handles(3)=wall;end
+legend(ax,handles,names,'Location','southoutside','Orientation','horizontal',...
+    'TextColor',ink,'Color','white','Box','off','AutoUpdate','off',...
+    'FontSize',round(10*scale));
+lo=lo-.07*span;hi=hi+.07*span;
+xlim(ax,[lo(1) hi(1)]);ylim(ax,[lo(2) hi(2)]);zlim(ax,[bottom-.04*dz top+.07*dz]);
+pbaspect(ax,[max(hi-lo,.27*span) .86*span]);
+% Keep the selected wall behind the curve. Use the wider of the two
+% oblique views so a diagonal path is not seen edge-on.
+if c==1
+    angles=[37 -37];if mean(P(:,2))>=0,angles=[143 -143];end
+else
+    angles=[53 127];if mean(P(:,1))<0,angles=-angles;end
+end
+screen=(P-mean(P,1))*[cosd(angles);sind(angles)];
+[~,best]=max(sum(screen.^2,1));az=angles(best);
+view(ax,az,23);
+xlabel(ax,'x');ylabel(ax,'y');zlabel(ax,'z = f(x,y)');
+fenceTitleVC(ax,f,scale,ink);
+end
+
+function edge=verticalStripVC(ax,p,z,lineColor,fillColor,opacity)
+x=p(:,1).';y=p(:,2).';z=z(:).';
+surf(ax,[x;x],[y;y],[zeros(size(z));z],'FaceColor',fillColor,...
+    'EdgeColor','none','FaceAlpha',opacity);
+ix=round(linspace(1,numel(z),11));
+plot3(ax,[x(ix);x(ix)],[y(ix);y(ix)],[zeros(size(ix));z(ix)],...
+    'Color',.55*lineColor+.45,'LineWidth',.6);
+edge=plot3(ax,x,y,z,'Color',lineColor,'LineWidth',2.3);
+end
+
+function fenceTitleVC(ax,f,scale,ink)
+% Keep long formulas in Answer / Working rather than clipping the plot.
+field='z=f(x,y)';path='C';val=f.form;
+if f.coord<3
+    side=f.projection;
+    if contains(side,'\begin') || numel(side)>180,side=f.side;end
+else
+    side='ds=\sqrt{dx^2+dy^2}';
+end
+if ~contains(f.field,'\begin')&&numel(f.field)<180,field=[field '=' f.field];end
+if ~contains(f.path,'\begin')&&numel(f.path)<180,path=['C:\ ' f.path];end
+if ~contains(f.value,'\begin')&&numel(f.value)<140,val=[val '=' f.value];end
+make=@(a,b)['$' a '\qquad ' b '$'];
+sz=round(16*scale);
+h=title(ax,{make(path,field),make(side,val)},'Interpreter','latex','FontUnits','pixels',...
+    'FontSize',sz,'Color',ink,'FontWeight','normal');
+% Extent is in the text object's units. Measure after assigning the strings.
+h.Units='pixels';limit=max(275,ax.OuterPosition(3)-30);
+if h.Extent(3)>limit
+    if f.coord<3,side=f.side;end
+    h.String={make(path,field),make(side,f.form)};
+    if h.Extent(3)>limit,h.String={make('z=f(x,y)',f.form)};end
+end
 end
