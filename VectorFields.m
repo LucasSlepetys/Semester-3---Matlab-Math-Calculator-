@@ -14,13 +14,15 @@ function [a,steps,r]=VectorFields(mode,varargin)
 % w=VectorFields('maxwell','[x,y,z]','[0,x,0]') % required sources and residuals
 % I=VectorFields('line','x+y','y=x^2','dy','0','2')
 % I=VectorFields('line','[y,2*x]','[0,0] -> [1,2]','F dot dr')
+% W=VectorFields('endpoints','[2*x+y,x+4*y]','[0,1]','[2,3]')
+% W=VectorFields('endpoints','x*z+y^2','[0,1,1]','[1,1,2]')
 % Direct calls use the same field order as @form, without demo inputs.
 a=[];steps={};r=[];
 if nargin==0,Math3('VC',@VectorFields);return;end
 names={'Field and point','Contours and level sets','Partial derivatives',...
     'Gradient and direction','Potential from gradient','Divergence and curl',...
-    'Laplacian and identities','Maxwell equations','Line integrals'};
-keys={'field','levels','partial','gradient','potential','divcurl','laplacian','maxwell','line'};
+    'Laplacian and identities','Maxwell equations','Line integrals','Work by endpoints'};
+keys={'field','levels','partial','gradient','potential','divcurl','laplacian','maxwell','line','endpoints'};
 if isequal(mode,'@modes'),a=names;return;end
 if isequal(mode,'@form'),a=formVC(varargin{1});return;end
 ui=isequal(mode,'@solve') || isequal(mode,'@preview');
@@ -30,7 +32,7 @@ else
     if isnumeric(mode),id=mode;else,id=find(strcmpi(mode,keys)|strcmpi(mode,names),1);end
     values=varargin;
 end
-if ~isscalar(id)||~ismember(id,1:numel(keys)),error('VC:Task','Choose field, levels, partial, gradient, potential, divcurl, laplacian, maxwell or line.');end
+if ~isscalar(id)||~ismember(id,1:numel(keys)),error('VC:Task','Choose field, levels, partial, gradient, potential, divcurl, laplacian, maxwell, line or endpoints.');end
 r=calculateVC(id,keys{id},values,isequal(mode,'@preview'));
 if ui,a=r;return;end
 a=r.result;steps=r.working;
@@ -118,6 +120,8 @@ switch id
         s=maxwellFormVC(s);return
     case 9
         s=lineFormVC(s);return
+    case 10
+        s=endpointsFormVC(s);return
     otherwise,error('VC:Task','Unknown task.')
 end
 s.note='P and u use [x,y] or [x,y,z]. Auto includes z when used. Plot +/- is the half-width around P or zero.';
@@ -197,6 +201,10 @@ for j=1:n
         v{j}=regexprep(v{j},'(?<![A-Za-z_])arc((?:sin|cos|tan|cot|sec|csc)h?|tan2)(?=\s*\()','a$1');
         v{j}=regexprep(v{j},'(?<![A-Za-z_])ar((?:sin|cos|tan|cot|sec|csc)h)(?=\s*\()','a$1');
     end
+end
+if id==10
+    r=endpointsVC(v,preview,s);
+    return
 end
 if id==9
     r=lineVC(v,preview,s);
@@ -2413,4 +2421,257 @@ if h.Extent(3)>limit
     h.String={make(path,field),make(side,f.form)};
     if h.Extent(3)>limit,h.String={make('z=f(x,y)',f.form)};end
 end
+end
+
+function s=endpointsFormVC(s)
+s.lecture='VC5';
+s.labels={'Field F, differential form or potential phi','Start A','End B','Your work (optional)','Domain and potential'};
+s.heights=[63 35 35 33 32];s.pairs=2;
+s.choices={[],[],[],[],{'Automatic','Verified on path'}};
+s.operatorTex='\mathbf F=\nabla\phi\quad\Rightarrow\quad W=\phi(B)-\phi(A)';
+s.hint=['Work by endpoints. Enter [P,Q], [P,Q,R], P*dx+Q*dy or a scalar phi. ' ...
+    'For direct integration use Line integrals. Presets replace all inputs.'];
+s.note='Use [x,y] or [x,y,z] for both points. Set B = A for a loop. Choose Verified on path only after checking one smooth potential on the entire route.';
+s.presets={'Recover phi and find work','Given potential - 3D','Work - differential form','Closed loop - potential','Test path independence'};
+s.examples={{'[2*x+3*y,3*x+4*y]','[-1,1]','[2,3]','','Automatic'},...
+    {'x*z+sin(y)+z^2','[0,pi/2,1]','[2,0,-1]','','Automatic'},...
+    {'(2*x-y)*dx+(2*y-x)*dy','[1,-1]','[0,2]','','Automatic'},...
+    {'[exp(x)*cos(y),-exp(x)*sin(y)]','[0,1]','[0,1]','','Automatic'},...
+    {'[y,-2*x]','[0,1]','[2,-1]','','Automatic'}};
+s.demo=s.examples{1};
+end
+
+function r=endpointsVC(v,preview,s)
+% The fundamental theorem uses a potential on the whole path. Never
+% infer a global potential from zero curl or two regular endpoints alone.
+r.mode='endpoints';r.status='Preview';r.result=[];r.target=[];r.phi=[];r.reverse=[];
+r.inputWarning=s.inputWarning(v);r.reuse=cell(0,2);r.answer={};r.working={};
+r.graphs={};r.plot=[];r.checks={};
+xyz=[sym('x') sym('y') sym('z')];
+[A,aRows]=optionalVC(v{2},'A');[B,bRows]=optionalVC(v{3},'B');
+n=numel(A);
+if ~ismember(n,[2 3])||numel(B)~=n||~isempty(intersect(symvar(sym([A B])),xyz))
+    error('VC:Endpoints','Use two constant points of equal dimension, e.g. [1,2] and [-3,4]. For a loop set B = A.');
+end
+q=xyz(1:n);r.q=q;r.start=A;r.finish=B;
+[mine,mineRows]=optionalVC(v{4},'Your answer');
+if ~isempty(mine) && (~isscalar(mine)||~isempty(intersect(symvar(mine),xyz)))
+    error('VC:Work','Work is one scalar. Substitute the endpoint coordinates before checking.');
+end
+if isempty(v{5}),v{5}=s.choices{5}{1};end
+choice=find(strcmpi(v{5},s.choices{5}),1);
+if isempty(choice),error('VC:Domain','Choose Automatic or Verified on path.');end
+raw=v{1};r.domain=s.choices{5}{choice};
+if contains(raw,{'<','>','|','≤','≥'})
+    error('VC:Pieces','Check the smooth pieces and their joins first. For direct integration use Line integrals.');
+end
+if n==2 && ~isempty(regexp(raw,'\<z\>','once'))
+    error('VC:Size','Use 3D points for a field containing z.');
+end
+if ~isempty(regexp(raw,'\<d[xyz]\>','once'))
+    [input,rows]=lineFieldVC(raw,5,q);src=raw;
+else
+    [input,src]=entryVC(raw,'Field');
+    label='\mathbf F';if isscalar(input),label='\phi';end
+    rows=echoVC([label vecVC(q)],src,input);
+end
+if ~isscalar(input) && numel(input)~=n,error('VC:Size','Match the field components to the endpoint dimension.');end
+r.givenPotential=isscalar(input);
+r.preview=[{'#What MATLAB read'} rows aRows bRows mineRows ...
+    {['!Domain - ' r.domain '. Real Cartesian coordinates. Keep the original exclusions.']}];
+if r.givenPotential
+    r.preview{end+1}='!Scalar input is a potential. Use F = grad phi. For a scalar integral with ds choose Line integrals.';
+else
+    r.preview{end+1}='!Test F and recover a potential before using the endpoints.';
+end
+if preview,return;end
+ids=unique([xyz reshape(symvar([input A B mine]),1,[])],'stable');
+old=assumptions(ids);restore=onCleanup(@()restoreVC(ids,old));
+for j=1:numel(ids),assume(ids(j),'real');end
+r.status='Calculated';
+if r.givenPotential
+    phi=input;F=simplify(jacobian(phi,q));r.field=F;
+    L={'#Differentiate the given potential',['\phi=' tx(phi)]};
+    for j=1:n
+        L{end+1}=['\frac{\partial\phi}{\partial ' tx(q(j)) '}=' tx(F(j))]; %#ok<AGROW>
+    end
+    r.working=[L resultVC('\mathbf F=\nabla\phi',F)];
+    r.checks={'!A differentiable, single-valued potential on the region establishes path independence there.'};
+else
+    F=input;r.field=F;
+    % Share the VC1 mixed-partial test, successive integrations and residual.
+    r=potentialVC(F,q,r);
+    if isempty(r.result)
+        r.answer{end+1}='!Endpoint work is not justified. Use Line integrals with a specified path.';
+        return
+    end
+    phi=r.result;r.result=[];r.target=[];
+end
+r.phi=phi;
+r.reuse={'Vector field',F;'Potential',phi};
+% Keep a typed denominator even if the symbolic engine cancelled it.
+pts={A,B};tags='AB';
+for j=1:2
+    try
+        checkDomainVC(src,q,pts{j});
+        atVC([input F],q,pts{j});
+    catch
+        error('VC:Endpoint','Check %s. The original expression or its gradient is undefined there.',tags(j));
+    end
+end
+safe=wholeSpaceVC(src) && wholeSpaceVC(char(phi));
+r.wholeSpace=safe;
+r.checks=[r.checks {'#Domain and path independence',...
+    '!For a C1 field on an open simply connected region, zero curl is sufficient. A hole calls for a separate argument.'}];
+if ~safe && choice==1
+    r.status='Check domain';
+    r.answer={'!Endpoint work withheld. A common smooth branch has not been established.',...
+        ['\phi_{\rm candidate}=' tx(phi)],...
+        '!Check the original field and this potential along the entire path. Endpoints alone cannot exclude a singularity or branch cut.'};
+    r.working=[r.working {'#Check the domain before subtracting',...
+        '!Use Verified on path only if this potential is single-valued, differentiable and has gradient F on a region containing the route.'}];
+    r.checks{end+1}='!Even a loop can have nonzero circulation around a hole. Consider direct integration.';
+    return
+end
+try
+    va=atVC(phi,q,A);vb=atVC(phi,q,B);
+catch
+    r.status='Check domain';
+    r.answer={'!The potential is not finite and real at both endpoints. Try another branch or integrate along the path.'};
+    return
+end
+if safe
+    reason='!The formulas are smooth on all real coordinate space. A verified gradient makes the field conservative.';
+else
+    reason='!Conditional on your check of one smooth, single-valued potential on a region containing the path. Stay on that branch.';
+end
+W=simplify(vb-va);r.result=W;r.target=W;r.reverse=-W;r.values=[va vb];
+r.reuse=[{'Work',W};r.reuse;{'Potential at A',va;'Potential at B',vb}];
+r.answer=[resultVC('W=\phi(B)-\phi(A)',W) {reason} resultVC('\phi',phi) ...
+    resultVC('\phi(A)',va) resultVC('\phi(B)',vb) resultVC('\mathbf F',F)];
+if ~r.givenPotential
+    r.answer{end+1}='!Values use C = 0. Any common additive constant cancels.';
+end
+r.working=[r.working {'#Fundamental theorem of line integrals',reason,...
+    '\mathbf F=\nabla\phi,\qquad \mathbf r(a)=A,\quad\mathbf r(b)=B',...
+    '\mathbf F(\mathbf r(t))\cdot\mathbf r^{\prime}(t)=\frac{d}{dt}\phi(\mathbf r(t))',...
+    '\int_C\mathbf F\cdot d\mathbf r=[\phi(\mathbf r(t))]_a^b=\phi(B)-\phi(A)',...
+    '!Only the endpoints remain. Every piecewise smooth path in the same region gives the same work.',...
+    '#Evaluate in travel order',['\phi' vecVC(q) '=' tx(phi)]} ...
+    resultVC(['\phi(A)=\phi' vecVC(A)],va) resultVC(['\phi(B)=\phi' vecVC(B)],vb) ...
+    {['W=\left(' tx(vb) '\right)-\left(' tx(va) '\right)']} resultVC('W',W)];
+if zeroVC(B-A)
+    r.answer{end+1}='!Closed loop. The potential at the finish equals the potential at the start.';
+    r.working{end+1}='\oint_C\mathbf F\cdot d\mathbf r=\phi(A)-\phi(A)=0';
+end
+r.checks=[r.checks {'#Reverse, compare or close the path'} resultVC('W_{B\to A}',-W) ...
+    {'\int_{C_1}\mathbf F\cdot d\mathbf r=\int_{C_2}\mathbf F\cdot d\mathbf r=\phi(B)-\phi(A)',...
+    '\oint_C\mathbf F\cdot d\mathbf r=\phi(A)-\phi(A)=0',...
+    '!For a direct check, copy Vector field into Line integrals and use F dot dr. Two matching paths alone do not prove independence.'}];
+if ~isempty(mine),r=checkVC(mine,r);end
+if safe,r=endpointGraphsVC(r);end
+end
+
+function ok=wholeSpaceVC(src)
+% Sufficient, deliberately conservative syntax test. Never cancel factors
+% before testing. Numeric literal divisors and integer powers are fine.
+u=regexprep(src,'\s','');
+fn=regexp(u,'([A-Za-z]\w*)\(','tokens');
+smooth={'sin','cos','exp','sinh','cosh','tanh','atan','arctan','asinh','erf','erfc'};
+ok=all(cellfun(@(v)any(strcmp(v{1},smooth)),fn));
+if ~ok,return;end
+u=regexprep(u,'\^(?:\(\+?\d+\)|\d+(?![\w.]))','');
+% A remaining power may have a fractional, negative or symbolic exponent.
+if contains(u,'^'),ok=false;return;end
+u=regexprep(u,'/(?:[1-9]\d*)(?![\w.\^])','');
+ok=~contains(u,'/');
+end
+
+function r=endpointGraphsVC(r)
+% Illustrations only. No path is inferred from two endpoints. Do not plot
+% sample routes on a restricted domain or substitute invented constants.
+if ~isempty(symvar([r.start r.finish])) || ~all(ismember(symvar(r.phi),r.q))
+    r.checks{end+1}='!Use numerical endpoints and parameter values to see sample routes.';return
+end
+try
+    A=double(r.start);B=double(r.finish);D=B-A;
+    g.dim=numel(A);g.t=linspace(0,1,241).';g.loop=zeroVC(r.finish-r.start);
+    if g.loop
+        first=zeros(size(A));first(1)=1;second=zeros(size(A));second(2)=1;
+        a=2*pi*g.t;
+        g.p={A+(1-cos(a))*first+sin(a)*second,A-(1-cos(a))*first+sin(a)*second};
+    else
+        if norm(D)==0 || ~isfinite(norm(D)),return;end
+        % A perpendicular in either dimension. Use the least aligned axis.
+        [~,i]=min(abs(D));e=zeros(size(A));e(i)=1;unit=D/norm(D);
+        normal=e-dot(e,unit)*unit;normal=normal/norm(normal);
+        straight=A+g.t*D;
+        g.p={straight,straight+.38*norm(D)*(4*g.t.*(1-g.t))*normal};
+    end
+    for j=1:2
+        g.p{j}([1 end],:)=[A;B];
+        g.z{j}=sampleDrawVC(r.phi,r.q,num2cell(g.p{j},1));
+        if any(~isfinite(g.z{j})),return;end
+    end
+    P=vertcat(g.p{:});g.lo=min(P,[],1);g.hi=max(P,[],1);g.span=max(g.hi-g.lo);
+    if ~isfinite(g.span)||g.span<=0,return;end
+    if g.dim==2
+        [g.X,g.Y]=meshgrid(linspace(g.lo(1)-.15*g.span,g.hi(1)+.15*g.span,101),...
+            linspace(g.lo(2)-.15*g.span,g.hi(2)+.15*g.span,101));
+        g.Z=sampleDrawVC(r.phi,r.q,{g.X,g.Y});
+    end
+    r.graphs={'Two example paths','Potential along each path'};
+    r.plot=@(ax,page,scale)drawEndpointsVC(ax,page,scale,g);
+    r.checks{end+1}='!The two plotted routes are illustrations. Compare the changes in potential, not areas under these curves.';
+catch
+    r.checks{end+1}='!Numerical samples unavailable. The endpoint calculation is symbolic.';
+end
+end
+
+function drawEndpointsVC(ax,page,scale,g)
+cla(ax,'reset');hold(ax,'on');grid(ax,'on');
+ink=[.10 .18 .27];colors={[.04 .32 .68],[.83 .32 .05]};styles={'-','--'};
+set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
+    'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+names={'Path 1','Path 2','Start A','End B'};
+if g.loop,names={'Loop 1','Loop 2','A = B'};end
+if page==1
+    draw=@plot;msg='Same endpoints, different paths';
+    if g.dim==3
+        draw=@plot3;view(ax,34,22);zlabel(ax,'z');
+    elseif min(g.Z,[],'all')<max(g.Z,[],'all')
+        contour(ax,g.X,g.Y,g.Z,10,'LineColor',[.69 .78 .82],'HandleVisibility','off');
+        msg='Grey lines show constant \phi(x,y)';
+    end
+    if g.loop && g.dim==3,msg='Both loops return to A';end
+    for j=1:2
+        p=num2cell(g.p{j},1);
+        h(j)=draw(ax,p{:},styles{j},'Color',colors{j},'LineWidth',2.2); %#ok<AGROW>
+    end
+    points=g.p{1}([1 end],:);
+    lo=g.lo-.15*g.span;hi=g.hi+.15*g.span;
+    xlim(ax,[lo(1) hi(1)]);ylim(ax,[lo(2) hi(2)]);
+    if g.dim==3,zlim(ax,[lo(3) hi(3)]);end
+    daspect(ax,[1 1 1]);xlabel(ax,'x');ylabel(ax,'y');
+    title(ax,{'Illustrative paths in the field',msg},'Color',ink);
+else
+    draw=@plot;
+    for j=1:2
+        h(j)=plot(ax,g.t,g.z{j},styles{j},'Color',colors{j},'LineWidth',2.2); %#ok<AGROW>
+    end
+    points=[0 g.z{1}(1);1 g.z{1}(end)];
+    z=[g.z{1}(:);g.z{2}(:)];pad=.14*(max(z)-min(z));if pad==0,pad=1;end
+    xlim(ax,[-.04 1.04]);ylim(ax,[min(z)-pad max(z)+pad]);
+    xlabel(ax,'Path parameter t');ylabel(ax,'Potential \phi(r(t))');
+    if g.loop,names={'Loop 1','Loop 2','Start A','End A'};end
+    title(ax,{'Potential along each path','Work = final value - initial value'},'Color',ink);
+end
+markers={'o','s'};fill={ink,[.02 .49 .39]};
+for j=1:numel(names)-2
+    xp=num2cell(points(j,:));
+    h(j+2)=draw(ax,xp{:},markers{j},'MarkerFaceColor',fill{j},...
+        'MarkerEdgeColor','w','MarkerSize',9);
+end
+legend(ax,h,names,'Location','southoutside','Orientation','horizontal','TextColor',ink,'Box','off');
+hold(ax,'off');
 end

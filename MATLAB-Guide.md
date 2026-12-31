@@ -4,7 +4,7 @@
 
 - **[[Laplace-MATLAB-Guide|Laplace Transform]]** · [[Laplace - Math 3 - Formula Sheet|Formulas]] · 26 tasks available
 - **[[Fourier-MATLAB-Guide|Fourier Transform]]** · [[Fourier - Math 3 - Formula Sheet|Formulas]] · 19 tasks available · FT1–FT8
-- **[[Vector Calculus-MATLAB-Guide|Vector Calculus]]** · [[Vector Calculus - Math 3 - Formula Sheet|Formulas]] · 9 tasks available · VC1–VC4
+- **[[Vector Calculus-MATLAB-Guide|Vector Calculus]]** · [[Vector Calculus - Math 3 - Formula Sheet|Formulas]] · 10 tasks available · VC1–VC5
 - **General → Symbolic algebra → Rewrite expression** · Enter a formula, equation, time pieces or vector. Use **Preview** to check the math. **Solve** shows the input, result and copyable MATLAB commands.
 - **General → Symbolic algebra → Plot 2D function** · Enter a function, select a range and press **Solve**. **Expression** shows what MATLAB read. **Graphs** lets you zoom and compare curves.
 

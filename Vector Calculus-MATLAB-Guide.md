@@ -169,6 +169,30 @@ Enter $\mathbf E$ and $\mathbf H$ as three components each in $x,y,z,t$. Use a s
 > - [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=36|Example 9 · p. 36]] · [[VC4 - Practice.pdf#page=4|Practice p. 4]] · Check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=38|p. 38]]
 > - Lecture only · [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=14|Example 3 · p. 14]] (check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=15|p. 15]]) · [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=16|Example 4 · p. 16]] (check [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=17|p. 17]]) · [[VC4 - Line Integrals in Scalar and Vector Fields.pdf#page=26|Example 6 (a, b) · p. 26]] (no printed solution)
 
+## VC5 · Conservative fields and potentials
+
+| Topic → task | Enter | Result and limit |
+| --- | --- | --- |
+| Fields and derivatives → **Work by endpoints** | Vector field, differential form or scalar potential $\phi$, then $A$ and $B$ in travel order | Checks the gradient and gives $W=\phi(B)-\phi(A)$ when one potential applies along the route. Use matching 2D or 3D points. |
+
+> [!tip]- Choosing a method and checking the result
+> - For just $\phi+C$, use **Potential from gradient**. For a required direct calculation, use **Line integrals → F dot dr** with the actual path. **Copy result → Vector field** transfers the components. Use the direct method for piecewise paths or fields after checking each piece.
+> - **Automatic** recognises common smooth expressions on all real coordinate space. If prompted, check the original domain and verify a single differentiable $\phi$ with $\nabla\phi=\mathbf F$ on a region covering the entire path before choosing **Verified on path**. This option records your assumption. Matching partials alone can miss a hole.
+> - Set $B=A$ for a loop. Enter a scalar in **Your work** to check your sign. The graphs use numerical examples of paths between your points. Compare the change in $\phi$ on each path. Agreement on two paths alone cannot prove independence.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> Each leaves **Your work** blank and uses **Automatic**.
+> - **Recover phi and find work** · `[2*x+3*y,3*x+4*y]` · `[-1,1]` to `[2,3]`
+> - **Given potential - 3D** · `x*z+sin(y)+z^2` · `[0,pi/2,1]` to `[2,0,-1]`
+> - **Work - differential form** · `(2*x-y)*dx+(2*y-x)*dy` · `[1,-1]` to `[0,2]`
+> - **Closed loop - potential** · `[exp(x)*cos(y),-exp(x)*sin(y)]` · `[0,1]` to `[0,1]`
+> - **Test path independence** · `[y,-2*x]` · `[0,1]` to `[2,-1]`
+
+> [!note]- VC5 lecture and practice pages · check after attempting
+> - [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=7|Example 1 (a–c) · p. 7]] · [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=11|Example 2 (d–e) · p. 11]] · [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=14|Example 3 (f–g) · p. 14]]
+> - [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=17|Second Example 3 · p. 17]] · [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=20|Example 4 · p. 20]] repeats on [[VC5 - Practice.pdf#page=1|Practice p. 1]]. Practice p. 2 is assignment material.
+> - [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=23|Physical interpretation · p. 23]]
+
 > [!example]- Lecture slides · VC1–VC7
 > - [[VC1 - Fields, Partial Derivatives and Gradients.pdf|VC1 · Fields, Partial Derivatives and Gradients]]
 > - [[VC2 - Divergence and Curl.pdf|VC2 · Divergence and Curl]]
