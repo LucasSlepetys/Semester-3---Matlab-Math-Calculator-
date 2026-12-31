@@ -147,6 +147,7 @@ Enter $\mathbf E$ and $\mathbf H$ as three components each in $x,y,z,t$. Use a s
 | Vector integral | Scalar with **f dr** or vector with **F cross dr** | Reversal negates the vector. Cross product requires 3D. |
 
 > [!tip]- Paths, pieces and checks
+> - **Graphs** · Where the scalar contribution can be sampled, teal adds, red subtracts and grey is zero. Orange arrows show travel. The integrand shading accounts for reversed limits. Overlapping legs can hide each other, so check the separate terms in **Working**.
 > - **Graph** · For `y=x^2+1` use **From** and **To** for $x$. For `x=y^2` use $y$. For `[t,t^3,2*t]` use $t$. To name another parameter, write `r(u)=[u,u^2]`.
 > - **Straight segments** · Enter consecutive vertices, e.g. `[2,0] -> [2,1] -> [0,1]`. Leave both limits blank. Repeat the first vertex to close a loop.
 > - **Path pieces** · Leave both limits blank. Use one row per piece, e.g. `[t,t^2], 0 <= t < 1` then `[t,1], 1 <= t <= 2`. Use consecutive finite numerical intervals in $t$ with matching positions at joins.
@@ -178,6 +179,7 @@ Enter $\mathbf E$ and $\mathbf H$ as three components each in $x,y,z,t$. Use a s
 > [!tip]- Choosing a method and checking the result
 > - For just $\phi+C$, use **Potential from gradient**. For a required direct calculation, use **Line integrals → F dot dr** with the actual path. **Copy result → Vector field** transfers the components. Use the direct method for piecewise paths or fields after checking each piece.
 > - **Automatic** recognises common smooth expressions on all real coordinate space. If prompted, check the original domain and verify a single differentiable $\phi$ with $\nabla\phi=\mathbf F$ on a region covering the entire path before choosing **Verified on path**. This option records your assumption. Matching partials alone can miss a hole.
+> - **Graphs → 3** · For a smooth planar potential, the two routes lie on $z=\phi(x,y)$. Their common height change $\phi(B)-\phi(A)$ is the work. For a spatial field, compare the endpoint heights on Graph 2.
 > - Set $B=A$ for a loop. Enter a scalar in **Your work** to check your sign. The graphs use numerical examples of paths between your points. Compare the change in $\phi$ on each path. Agreement on two paths alone cannot prove independence.
 
 > [!example]- Optional presets · each selection replaces all inputs
@@ -192,6 +194,41 @@ Enter $\mathbf E$ and $\mathbf H$ as three components each in $x,y,z,t$. Use a s
 > - [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=7|Example 1 (a–c) · p. 7]] · [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=11|Example 2 (d–e) · p. 11]] · [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=14|Example 3 (f–g) · p. 14]]
 > - [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=17|Second Example 3 · p. 17]] · [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=20|Example 4 · p. 20]] repeats on [[VC5 - Practice.pdf#page=1|Practice p. 1]]. Practice p. 2 is assignment material.
 > - [[VC5 - Conservative Fields and Scalar Potentials.pdf#page=23|Physical interpretation · p. 23]]
+
+## VC6 · Bounds and Green’s theorem
+
+| Topic → task | Enter | Result and limit |
+| --- | --- | --- |
+| Fields and derivatives → **Double integral** | $f(x,y)$, region or polygon, inner differential first | Region and 3D surface over $D$. Use 1 for area or a density for mass and centre. Changing the order re-slices a polygon. Rewrite explicit bounds yourself. |
+| Fields and derivatives → **Triple integral** | $f(x,y,z)$, solid bounds, inner differential first | Solid, projection and contribution per column for numerical data. Use 1 for volume or a density for mass and centre. Cartesian coordinates only. |
+| Fields and derivatives → **Green's theorem** | $[P,Q]$ or $P\,dx+Q\,dy$, region, order and direction | Circulation from $Q_x-P_y$. **Verify** also integrates along the boundary. Requires a closed, piecewise smooth boundary and continuous first partials on and throughout the region. |
+
+> [!tip]- Entering the region and checking your work
+> - **Green’s theorem → Graphs → 2** · Height is $Q_x-P_y$ over the orange base. Signed volume gives counterclockwise circulation. For clockwise travel flip the sign of the result once. **Check domain** keeps the boundary view only.
+> - **Double integral → Graphs → 2** shows the height $f(x,y)$ over the shaded base. The orange slice follows the inner differential. Teal adds and red subtracts. The signed volume gives the integral.
+> - **Triple integral → Graphs → 3** shows the first integration. For $dz\,dy\,dx$, the height is $H(x,y)=\int_{z_1}^{z_2}f(x,y,z)\,dz$. Use 1 for column thickness or density for mass per unit area. Integrating $H$ over the projection gives the total. Equal footprints combine and distinct ones have separate pages. A factored scale such as $k$ is labelled when plotting per unit $k$. Other unresolved parameters may leave only the geometry.
+> - For **dy dx**, hold $x$ fixed and read $y$ from bottom to top. For **dx dy**, hold $y$ fixed and read $x$ from left to right. In **dz dy dx**, the $z$ limits may depend on $x,y$ and the $y$ limits on $x$. Split where an edge changes. Each row adds one region, so avoid overlapping interiors.
+> - Enter bounds like `0 <= x <= 2, x <= y <= 3`. Also accepted are `abs(x) <= 1` and `x | -1 | 1`. For a simple polygon, give 3–16 numerical vertices in boundary order. The last edge closes automatically. The direction menu sets the sign for Green.
+> - For a piecewise integrand, enter one piece per line, e.g. `x+y, -1 <= x < 2` or `x+y | -1 | 2`. Use numerical limits and breakpoints on the split coordinate. Gaps contribute zero. For **Mass and centre**, use a nonnegative density, check the mass in **Your result** and divide moments by nonzero mass.
+> - Check the sketch and limit order yourself, especially for symbolic bounds. **Check domain** gives only the signed area integral. A singularity inside can invalidate Green. For separate steps, use **Copy result → Curl integrand** in **Double integral** and **Line integrals → F dot dr** for the actual path. Compare signs for the same direction.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> **Your result** stays blank. Each row gives the field, bounds, order and method.
+> - **Slice a polygon** · `x+2*y` · `[0,0] -> [3,0] -> [1,2]` · dy dx · Integral
+> - **Area between curves** · `1` · `0 <= x <= 2, x^2 <= y <= 2*x` · dy dx · Integral
+> - **Split the region** · `x+y` · `0 <= x <= 1, 0 <= y <= 2*x` then `1 <= x <= 3, 0 <= y <= 3-x` on a new line · dy dx · Integral
+> - **Mass and centre - plate** · `1+x` · `0 <= y <= 1, 0 <= x <= 2-y` · dx dy · Mass and centre
+> - **Volume below a plane** · `1` · `0 <= x <= 2, 0 <= y <= 2-x, 0 <= z <= 2-x-y` · dz dy dx · Integral
+> - **Integrate a box** · `x*y+z^2` · `0 <= x <= 1, 1 <= y <= 3, -1 <= z <= 1` · dx dz dy · Integral
+> - **Mass and centre - solid** · `k*(1+x)` · `0 <= x <= 2, 0 <= y <= 1, 0 <= z <= 3` · dz dy dx · Mass and centre
+> - **Green and direct check** · `[y^2,3*x+y]` · `[0,0] -> [3,0] -> [2,1] -> [0,1]` · dy dx · Verify - counterclockwise
+> - **Green - clockwise** · `-2*y*dx+x*dy` · `-1 <= x <= 1, 0 <= y <= 2` · dx dy · Clockwise
+> - **Green - curved edges** · `[x-y,x*y]` · `0 <= x <= 1, x^2 <= y <= x` · dy dx · Counterclockwise
+
+> [!note]- VC6 lecture and practice pages · check after attempting
+> - [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=8|Example 1 (b–c) · p. 8]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=13|Example 2 (a) · p. 13]] · [[VC6 - Practice.pdf#page=1|Practice p. 1]] repeats the double integral sheet.
+> - [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=18|Worked circle · p. 18]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=21|Example 3 · p. 21]] repeats on [[VC6 - Practice.pdf#page=2|Practice p. 2]]. Practice p. 3 is assignment material.
+> - [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=27|Example 4 · p. 27]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=30|Example 5 · p. 30]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=33|Example 6 · p. 33]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=36|Interpretation · p. 36]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=39|Extra · Example 7 · p. 39]]
 
 > [!example]- Lecture slides · VC1–VC7
 > - [[VC1 - Fields, Partial Derivatives and Gradients.pdf|VC1 · Fields, Partial Derivatives and Gradients]]

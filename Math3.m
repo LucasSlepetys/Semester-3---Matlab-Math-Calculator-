@@ -196,7 +196,8 @@ switchSubject([],[])
         hasExtras=isfield(spec,'presets') && ~isempty(spec.presets);
         heights={'fit'};
         hasOperator=isfield(spec,'operatorTex') && ~isempty(spec.operatorTex);
-        if hasOperator,heights=[{32} heights];end
+        % Let the rendered formula set its height, including tall signs and subscripts.
+        if hasOperator,heights=[{'fit'} heights];end
         if hasExtras,heights{end+1}=32;end
         for j=order
             if ismember(j-1,pairs),continue;end
@@ -208,10 +209,13 @@ switchSubject([],[])
             'ColumnSpacing',8,'Scrollable','on','BackgroundColor',gray);
         row=1;
         if hasOperator
-            op=uilabel(fields,'Text',['$$' spec.operatorTex '$$'],'Tag','operatorTex',...
+            tint=[.835 .933 .922];
+            strip=uigridlayout(fields,[1 1],'Padding',[0 5 0 5],'RowHeight',{'fit'},...
+                'ColumnWidth',{'1x'},'BackgroundColor',tint);
+            strip.Layout.Row=row;strip.Layout.Column=[1 2];row=row+1;
+            uilabel(strip,'Text',['$$' spec.operatorTex '$$'],'Tag','operatorTex',...
                 'Interpreter','latex','FontColor',ink,'FontSize',16,...
-                'BackgroundColor',[.835 .933 .922],'HorizontalAlignment','center');
-            op.Layout.Row=row;op.Layout.Column=[1 2];row=row+1;
+                'BackgroundColor',tint,'HorizontalAlignment','center');
         end
         h1=note(fields,char(spec.hint),13,muted,false);
         h1.Layout.Row=row;h1.Layout.Column=[1 2];row=row+1;
@@ -343,7 +347,10 @@ switchSubject([],[])
             editBtn.Visible='on';head.ColumnWidth={'1x',118,64,46};
         else
             form.Visible='on';out.Visible='on';editBtn.Visible='off';head.ColumnWidth={'1x',144,0,50};
-            layout.ColumnWidth={max(322,min(388,round(.315*win.Position(3)))),'1x'};
+            % Reserve room for the operator and scrollbar on short split screens.
+            minForm=322;
+            if isfield(spec,'operatorTex') && ~isempty(spec.operatorTex),minForm=344;end
+            layout.ColumnWidth={max(minForm,min(388,round(.315*win.Position(3)))),'1x'};
         end
     end
     function scale(~,~)

@@ -16,13 +16,17 @@ function [a,steps,r]=VectorFields(mode,varargin)
 % I=VectorFields('line','[y,2*x]','[0,0] -> [1,2]','F dot dr')
 % W=VectorFields('endpoints','[2*x+y,x+4*y]','[0,1]','[2,3]')
 % W=VectorFields('endpoints','x*z+y^2','[0,1,1]','[1,1,2]')
+% I=VectorFields('double','x+y','0 <= x <= 1, x <= y <= 2','dy dx')
+% V=VectorFields('triple','1','0 <= x <= 1, 0 <= y <= x, 0 <= z <= y')
+% W=VectorFields('green','[-y,x]','[0,0] -> [2,0] -> [0,3]','dy dx','','Verify - counterclockwise')
 % Direct calls use the same field order as @form, without demo inputs.
 a=[];steps={};r=[];
 if nargin==0,Math3('VC',@VectorFields);return;end
 names={'Field and point','Contours and level sets','Partial derivatives',...
     'Gradient and direction','Potential from gradient','Divergence and curl',...
-    'Laplacian and identities','Maxwell equations','Line integrals','Work by endpoints'};
-keys={'field','levels','partial','gradient','potential','divcurl','laplacian','maxwell','line','endpoints'};
+    'Laplacian and identities','Maxwell equations','Line integrals','Work by endpoints',...
+    'Double integral','Triple integral','Green''s theorem'};
+keys={'field','levels','partial','gradient','potential','divcurl','laplacian','maxwell','line','endpoints','double','triple','green'};
 if isequal(mode,'@modes'),a=names;return;end
 if isequal(mode,'@form'),a=formVC(varargin{1});return;end
 ui=isequal(mode,'@solve') || isequal(mode,'@preview');
@@ -32,7 +36,7 @@ else
     if isnumeric(mode),id=mode;else,id=find(strcmpi(mode,keys)|strcmpi(mode,names),1);end
     values=varargin;
 end
-if ~isscalar(id)||~ismember(id,1:numel(keys)),error('VC:Task','Choose field, levels, partial, gradient, potential, divcurl, laplacian, maxwell, line or endpoints.');end
+if ~isscalar(id)||~ismember(id,1:numel(keys)),error('VC:Task','Choose field, levels, partial, gradient, potential, divcurl, laplacian, maxwell, line, endpoints, double, triple or green.');end
 r=calculateVC(id,keys{id},values,isequal(mode,'@preview'));
 if ui,a=r;return;end
 a=r.result;steps=r.working;
@@ -122,6 +126,8 @@ switch id
         s=lineFormVC(s);return
     case 10
         s=endpointsFormVC(s);return
+    case {11,12,13}
+        s=regionFormVC6(s,id);return
     otherwise,error('VC:Task','Unknown task.')
 end
 s.note='P and u use [x,y] or [x,y,z]. Auto includes z when used. Plot +/- is the half-width around P or zero.';
@@ -201,6 +207,10 @@ for j=1:n
         v{j}=regexprep(v{j},'(?<![A-Za-z_])arc((?:sin|cos|tan|cot|sec|csc)h?|tan2)(?=\s*\()','a$1');
         v{j}=regexprep(v{j},'(?<![A-Za-z_])ar((?:sin|cos|tan|cot|sec|csc)h)(?=\s*\()','a$1');
     end
+end
+if id>=11
+    r=regionSolveVC6(id,mode,v,preview,s);
+    return
 end
 if id==10
     r=endpointsVC(v,preview,s);
@@ -465,6 +475,7 @@ for j=1:n
     axisName=names{1};bounds{j}=['0' regexprep(cond,['\<' axisName '\>'],'t')];
 end
 [intervals,defs]=FourierTransform('@timeintervals',strjoin(bounds,newline));
+if id>=11,labels.bounds=defs;labels.axis=axisName;end
 labels.values=values;labels.regions=regexprep(intervals,'(?<![a-zA-Z])t(?![a-zA-Z])',axisName);
 a=sym(axisName);f=sym(zeros(size(values{1})));
 for j=1:n
@@ -2219,7 +2230,107 @@ if n==1
     end
 end
 [r,g]=fenceDataVC(r,g,legs,par);
+[r,g]=lineSignsVC(r,g,legs,par);
 r.plot=@(ax,i,scale)drawLineVC(ax,i,scale,g);
+end
+
+function [r,g]=lineSignsVC(r,g,legs,par)
+% Integrate g(t) dt in travel order. For ds the solver already included
+% sign(b-a) in g. Apply the sign of dt once more to read a directed strip.
+if ~isscalar(r.result) || contains(char(r.result),'int('),return;end
+n=numel(legs);signs=cell(1,n);labels=cell(1,n);
+try
+    for k=1:n
+        h=legs(k);f=h.integrand;
+        if ~all(ismember(symvar(f),par)),return;end
+        if n==1 && isfield(g,'z')
+            z=g.z;
+        else
+            if contains(char(f),{'piecewise(','sign(','floor(','ceil(','round('}),return;end
+            t=linspace(double(h.a),double(h.b),size(g.curves{k},1)).';
+            z=sampleDrawVC(f,par,{t});
+            if any(~isfinite(z)) || max(abs(diff(z)))>.2*sum(abs(diff(z))),return;end
+        end
+        dir=sign(double(h.b-h.a));
+        mid=dir*(z(1:end-1)+z(2:end))/2;
+        mid(abs(mid)<=32*eps(max(abs(z))))=0;
+        signs{k}=sign(mid);
+        if n<=3,labels{k}=['I_{' num2str(k) '}=' tx(h.value)];end
+    end
+    total=tx(r.result);
+    if numel(total)>54 || contains(total,'\begin'),total='';end
+catch
+    return
+end
+g.signs=signs;g.dir=dir;g.value=total;g.parts='';
+if n==1
+    g.bounds={tx(h.a),tx(h.b)};g.expr=tx(h.integrand);
+end
+if n>1 && n<=3
+    label=strjoin(labels,'\\quad ');
+    if numel(label)<60 && ~contains(label,'\begin'),g.parts=label;end
+end
+r.checks{end+1}='!Teal adds, red subtracts and grey gives zero along the path. Orange arrows show travel. Retraced pieces can overlap. Use Working for the exact totals.';
+if isfield(g,'z')
+    r.checks{end+1}='!Shading counts the sign of each strip including the direction of the limits. For decreasing limits, a positive g gives a negative contribution.';
+end
+end
+
+function signedPathVC(ax,draw,p,signs,teal)
+% Draw disjoint segments separately, even when a path changes sign twice.
+colors={[.77 .16 .16],[.49 .54 .61],teal};
+for j=1:3
+    idx=find(signs==j-2);
+    if isempty(idx),continue;end
+    v=nan(3*numel(idx),size(p,2));
+    v(1:3:end,:)=p(idx,:);v(2:3:end,:)=p(idx+1,:);
+    a=num2cell(v,1);
+    draw(ax,a{:},'Color',colors{j},'LineWidth',3.3,'Tag','directedSegment',...
+        'HandleVisibility','off');
+end
+end
+
+function shadeLineVC(ax,g,teal)
+% Split trapezoids at interpolated zeroes. Keep the original g and axes
+% when limits decrease, changing only the sign used for shading.
+t=g.t;z=g.z;
+i=find(sign(z(1:end-1)).*sign(z(2:end))<0);
+if ~isempty(i)
+    crossings=t(i)-z(i).*(t(i+1)-t(i))./(z(i+1)-z(i));
+    [~,order]=sort(g.dir*[t;crossings]);
+    t=[t;crossings];z=[z;zeros(size(i))];t=t(order);z=z(order);
+end
+for s=[1 -1]
+    y=z;y(s*g.dir*y<0)=0;
+    if ~any(y),continue;end
+    color=teal;if s<0,color=[.77 .16 .16];end
+    patch(ax,[t;flipud(t)],[y;zeros(size(y))],color,'FaceAlpha',.25,...
+        'Tag','signedArea','EdgeColor','none');
+end
+end
+
+function contributionTitleVC(ax,g,scale,ink,range,isPath)
+key='\mathrm{Teal\ adds,\ red\ subtracts}';
+if isPath,key=[key '\mathrm{,\ grey\ is\ zero}'];end
+label='';if ~isempty(g.value),label=['I=' g.value];end
+if isPath && isfield(g,'bounds')
+    label=[g.var '=' g.bounds{1} '\to ' g.bounds{2} '\qquad ' label];
+end
+if isPath && ~isempty(g.parts),label=[g.parts '\qquad ' label];end
+if ~isPath && ~isempty(g.value)
+    label=['\int_{' g.bounds{1} '}^{' g.bounds{2} '}g(' g.var ')\,d' g.var '=' g.value];
+    if numel(g.expr)<46 && ~contains(g.expr,'\begin')
+        label=['g(' g.var ')=' g.expr '\qquad ' label];
+    end
+end
+if isempty(label),label=['\mathrm{' strrep(range,' ','\ ') '}'];end
+h=title(ax,{['$' label '$'],['$' key '$']},'Interpreter','latex','FontUnits','pixels',...
+    'FontSize',round(16*scale),'FontWeight','normal','Color',ink);
+h.Units='pixels';
+if h.Extent(3)>max(235,ax.OuterPosition(3)-30)
+    first=range;if ~isempty(g.value) && numel(g.value)<24,first=['$I=' g.value '$'];end
+    h.String={first,'$\mathrm{Teal\ adds,\ red\ subtracts}$'};
+end
 end
 
 function drawLineVC(ax,page,scale,g)
@@ -2231,12 +2342,17 @@ if isfield(g,'fence') && page==g.fence.page
     drawFenceVC(ax,g,scale);hold(ax,'off');return
 end
 if page==2
-    plot(ax,g.t,g.z,'Color',teal,'LineWidth',2);yline(ax,0,':','Color',ink);
+    if isfield(g,'signs'),shadeLineVC(ax,g,teal);end
+    plot(ax,g.t,g.z,'Color',ink,'LineWidth',2);yline(ax,0,':','Color',ink);
     if g.t(1)>g.t(end),ax.XDir='reverse';end
     span=abs(g.t(end)-g.t(1));xlim(ax,sort(g.t([1 end])).'+[-1 1]*.04*span);
     z=[min([0;g.z(:)]) max([0;g.z(:)])];pad=.1*diff(z);if pad==0,pad=1;end
     ylim(ax,z+[-pad pad]);xlabel(ax,g.var);ylabel(ax,['g(' g.var ')']);
-    title(ax,{'Integrand after substitution',g.range},'Interpreter','none','Color',ink);
+    if isfield(g,'signs')
+        contributionTitleVC(ax,g,scale,ink,g.range,false);
+    else
+        title(ax,{'Integrand after substitution',g.range},'Interpreter','none','Color',ink);
+    end
     hold(ax,'off');return
 end
 points=vertcat(g.curves{:});lo=min(points,[],1);hi=max(points,[],1);
@@ -2245,7 +2361,11 @@ d=size(points,2);draw=@plot;
 if d==3,draw=@plot3;view(ax,35,24);end
 for k=1:numel(g.curves)
     p=g.curves{k};coords=num2cell(p,1);
-    draw(ax,coords{:},'Color',teal,'LineWidth',2,'HandleVisibility','off');
+    if isfield(g,'signs')
+        signedPathVC(ax,draw,p,g.signs{k},teal);
+    else
+        draw(ax,coords{:},'Color',teal,'LineWidth',2,'HandleVisibility','off');
+    end
     % Locate direction arrows by distance along the curve, even for uneven speed.
     arc=[0;cumsum(vecnorm(diff(p),2,2))];len=arc(end);
     if len<.02*span,continue;end
@@ -2277,7 +2397,11 @@ legend(ax,handles,'Location','southoutside','Orientation','horizontal','TextColo
 daspect(ax,[1 1 1]);lo=lo-.12*span;hi=hi+.12*span;
 xlim(ax,[lo(1) hi(1)]);ylim(ax,[lo(2) hi(2)]);xlabel(ax,'x');ylabel(ax,'y');
 if d==3,zlim(ax,[lo(3) hi(3)]);zlabel(ax,'z');end
-title(ax,{['Path C   |   r(' g.var ')'],g.range},'Interpreter','none','Color',ink);
+if isfield(g,'signs')
+    contributionTitleVC(ax,g,scale,ink,g.range,true);
+else
+    title(ax,{['Path C   |   r(' g.var ')'],g.range},'Interpreter','none','Color',ink);
+end
 hold(ax,'off');
 end
 
@@ -2620,11 +2744,75 @@ try
             linspace(g.lo(2)-.15*g.span,g.hi(2)+.15*g.span,101));
         g.Z=sampleDrawVC(r.phi,r.q,{g.X,g.Y});
     end
+    g.va=tx(r.values(1));g.vb=tx(r.values(2));g.work=tx(r.result);g.expr=tx(r.phi);
     r.graphs={'Two example paths','Potential along each path'};
+    if g.dim==2 && all(isfinite(g.Z),'all')
+        r.graphs{3}='3D potential and endpoint work';
+        r.checks{end+1}='!Height is potential. The two paths can climb differently but their endpoint heights agree. The dotted vertical change at B gives the work.';
+    end
     r.plot=@(ax,page,scale)drawEndpointsVC(ax,page,scale,g);
     r.checks{end+1}='!The two plotted routes are illustrations. Compare the changes in potential, not areas under these curves.';
 catch
     r.checks{end+1}='!Numerical samples unavailable. The endpoint calculation is symbolic.';
+end
+end
+
+function drawPotentialVC(ax,g,scale,ink,colors)
+% The third coordinate is phi, never physical z. The dashed comparison
+% runs horizontally at phi(A), then vertically at B by exactly W.
+set(ax,'Box','off','Projection','orthographic','SortMethod','depth');
+Z=g.Z;X=g.X;Y=g.Y;
+lo=min([Z(:);g.z{1};g.z{2}]);hi=max([Z(:);g.z{1};g.z{2}]);
+dz=hi-lo;if dz==0,dz=1;end
+surf(ax,X,Y,Z,'FaceColor',[.49 .78 .75],'FaceAlpha',.36,'EdgeColor','none','Tag','potentialSheet');
+j=1:10:size(X,1);
+plot3(ax,X(:,j),Y(:,j),Z(:,j),'Color',[.67 .79 .79],'LineWidth',.55);
+plot3(ax,X(j,:).',Y(j,:).',Z(j,:).','Color',[.67 .79 .79],'LineWidth',.55);
+p=g.p{1};e=p([1 end],:);v=g.z{1}([1 end]);
+if ~g.loop && v(1)~=v(2)
+    plot3(ax,e(:,1),e(:,2),[v(1) v(1)],'--','Color',ink,'LineWidth',1.25);
+    plot3(ax,e([2 2],1),e([2 2],2),v,':','LineWidth',3,'Color',ink,'Tag','potentialDifference');
+end
+for j=1:2
+    p=g.p{j};
+    handles(j)=plot3(ax,p(:,1),p(:,2),g.z{j},'Color',colors{j},'LineWidth',3.3,'Tag','liftedRoute'); %#ok<AGROW>
+end
+names={'Path 1','Path 2','Start A','End B'};
+if g.loop,names={'Loop 1','Loop 2','A = B'};end
+markers={'o','s'};fill={ink,[.02 .49 .39]};
+for j=1:numel(names)-2
+    handles(j+2)=plot3(ax,e(j,1),e(j,2),v(j),markers{j},'MarkerFaceColor',fill{j},...
+        'MarkerEdgeColor','w','MarkerSize',10);
+end
+legend(ax,handles,names,'Location','southoutside','Orientation','horizontal','TextColor',ink,...
+    'Color','white','Box','off','FontSize',round(10*scale));
+xlim(ax,[min(X(:)) max(X(:))]);ylim(ax,[min(Y(:)) max(Y(:))]);zlim(ax,[lo-.08*dz hi+.08*dz]);
+pbaspect(ax,[max(g.hi-g.lo+.3*g.span,.56*g.span) .77*g.span]);
+% Prefer a camera looking across both paths, with A on the left.
+delta=diff(e);az=-34;
+if ~g.loop
+    az=atan2d(delta(2),delta(1));az=az+22;
+end
+view(ax,az,31);
+xlabel(ax,'x');ylabel(ax,'y');zlabel(ax,'Potential \phi(x,y)');
+potentialTitleVC(ax,g,scale,ink,true);
+end
+
+function potentialTitleVC(ax,g,scale,ink,lift)
+headline='\phi(\mathbf r(t))';
+if lift,headline='\phi(x,y)';end
+name=headline;
+if lift && numel(g.expr)<65 && ~contains(g.expr,'\begin'),headline=[name '=' g.expr];end
+relation='W=\phi(B)-\phi(A)';
+values=['\phi(A)=' g.va '\qquad\phi(B)=' g.vb '\qquad W=' g.work];
+if numel(values)>110 || contains(values,'\begin'),values=relation;end
+make=@(a)['$' a '$'];
+h=title(ax,{make(headline),make(values)},'Interpreter','latex','FontUnits','pixels',...
+    'FontSize',round(16*scale),'FontWeight','normal','Color',ink);
+h.Units='pixels';
+if h.Extent(3)>max(235,ax.OuterPosition(3)-30)
+    if numel(g.work)<22 && ~contains(g.work,'\begin'),relation=[relation '=' g.work];end
+    h.String={make(name),make(relation)};
 end
 end
 
@@ -2633,6 +2821,9 @@ cla(ax,'reset');hold(ax,'on');grid(ax,'on');
 ink=[.10 .18 .27];colors={[.04 .32 .68],[.83 .32 .05]};styles={'-','--'};
 set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
     'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+if page==3
+    drawPotentialVC(ax,g,scale,ink,colors);hold(ax,'off');return
+end
 names={'Path 1','Path 2','Start A','End B'};
 if g.loop,names={'Loop 1','Loop 2','A = B'};end
 if page==1
@@ -2664,7 +2855,7 @@ else
     xlim(ax,[-.04 1.04]);ylim(ax,[min(z)-pad max(z)+pad]);
     xlabel(ax,'Path parameter t');ylabel(ax,'Potential \phi(r(t))');
     if g.loop,names={'Loop 1','Loop 2','Start A','End A'};end
-    title(ax,{'Potential along each path','Work = final value - initial value'},'Color',ink);
+    potentialTitleVC(ax,g,scale,ink,false);
 end
 markers={'o','s'};fill={ink,[.02 .49 .39]};
 for j=1:numel(names)-2
@@ -2674,4 +2865,898 @@ for j=1:numel(names)-2
 end
 legend(ax,h,names,'Location','southoutside','Orientation','horizontal','TextColor',ink,'Box','off');
 hold(ax,'off');
+end
+
+function s=regionFormVC6(s,id)
+s.lecture='VC6';s.pairs=3;
+s.labels={'Integrand f(x,y)','Region or polygon vertices','Order (inner first)','Your result (opt.)','Calculate'};
+s.heights=[52 82 35 35 32];
+s.choices={[],[],{'dy dx','dx dy'},[],{'Integral','Mass and centre'}};
+s.hint='Use 1 for area or a function for the integral. Enter bounds or join vertices with ->. Presets replace all inputs.';
+s.note=['Bounds e.g. 0 <= x <= 2, x <= y <= 3. Give each new region on a new line. ' ...
+    'Or [0,0] -> [2,0] -> [1,2]. Change order to re-slice vertices.'];
+pieces=' Field pieces, one per line e.g. x+y, -1 <= x < 2 or x+y | -1 | 2 (x). Also abs(x) <= 1.';
+switch id
+    case 11
+        s.operatorTex='\int\!\!\int_D f(x,y)\,dA';
+        s.note=[s.note pieces];
+        s.presets={'Slice a polygon','Area between curves','Split the region','Mass and centre - plate'};
+        s.examples={{'x+2*y','[0,0] -> [3,0] -> [1,2]','dy dx','','Integral'},...
+            {'1','0 <= x <= 2, x^2 <= y <= 2*x','dy dx','','Integral'},...
+            {'x+y',sprintf('0 <= x <= 1, 0 <= y <= 2*x\n1 <= x <= 3, 0 <= y <= 3-x'),'dy dx','','Integral'},...
+            {'1+x','0 <= y <= 1, 0 <= x <= 2-y','dx dy','','Mass and centre'}};
+    case 12
+        s.labels{1}='Integrand f(x,y,z)';s.labels{2}='Solid bounds';
+        s.choices{3}={'dz dy dx','dz dx dy','dy dz dx','dy dx dz','dx dz dy','dx dy dz'};
+        s.operatorTex='\int\!\!\int\!\!\int_V f(x,y,z)\,dV';
+        s.hint=['Use 1 for volume or enter a density for mass. Set the inner limits from the outer coordinates. ' ...
+            'Presets replace all inputs.'];
+        s.note=['Example 0 <= x <= 1, 0 <= y <= x, 0 <= z <= x+y. One solid per line. ' ...
+            'For Mass and centre, check the mass in Your result.' pieces];
+        s.presets={'Volume below a plane','Integrate a box','Mass and centre - solid'};
+        s.examples={{'1','0 <= x <= 2, 0 <= y <= 2-x, 0 <= z <= 2-x-y','dz dy dx','','Integral'},...
+            {'x*y+z^2','0 <= x <= 1, 1 <= y <= 3, -1 <= z <= 1','dx dz dy','','Integral'},...
+            {'k*(1+x)','0 <= x <= 2, 0 <= y <= 1, 0 <= z <= 3','dz dy dx','','Mass and centre'}};
+    case 13
+        s.labels{1}='Field [P,Q] or P*dx + Q*dy';
+        s.labels{5}='Direction and method';
+        s.choices{5}={'Counterclockwise','Clockwise','Verify - counterclockwise','Verify - clockwise'};
+        s.operatorTex='\oint_C P\,dx+Q\,dy=\int\!\!\int_D(Q_x-P_y)\,dA';
+        s.hint=['Enter a smooth planar field. Choose the direction below, even for vertices. ' ...
+            'Verify also integrates around the boundary. Presets replace all inputs.'];
+        s.note=[s.note ' Use Line integrals for a given path.'];
+        s.presets={'Green and direct check','Green - clockwise','Green - curved edges'};
+        s.examples={{'[y^2,3*x+y]','[0,0] -> [3,0] -> [2,1] -> [0,1]','dy dx','','Verify - counterclockwise'},...
+            {'-2*y*dx+x*dy','-1 <= x <= 1, 0 <= y <= 2','dx dy','','Clockwise'},...
+            {'[x-y,x*y]','0 <= x <= 1, x^2 <= y <= x','dy dx','','Counterclockwise'}};
+end
+s.demo=s.examples{1};
+end
+
+function [parts,V,L]=regionsVC6(raw,vars)
+% Each complete set of inequalities is one Cartesian subregion. The box
+% for order determines nesting, independent of the order of the rows.
+if isempty(raw),error('VC:Bounds','Enter the bounds of the region.');end
+n=numel(vars);V=[];parts={};L={};names=arrayfun(@(i)char(vars(i)),1:n);
+if n==2 && (startsWith(raw,'[')||contains(raw,{'->',char(8594)}))
+    [parts,V,L]=polygonVC6(raw,vars);return
+end
+raw=replace(raw,{'≤','≥'},{'<=','>='});
+% Protect commas inside a bracket or function from the row splitter.
+level=cumsum(ismember(raw,'([')-ismember(raw,')]'));
+raw(raw==',' & level==0)=newline;
+items=regexp(raw,'[;\r\n]+','split');
+if mod(numel(items),n)~=0 || numel(items)>16*n
+    error('VC:Bounds','Enter a lower and upper limit for each coordinate, e.g. 0 <= x <= 2, x <= y <= 3. Use up to 16 complete sets.');
+end
+for j=1:n:numel(items)
+    B=sym(zeros(n,2));seen=false(1,n);labels=cell(1,n);
+    for k=j:j+n-1
+        [letter,b,str]=boundVC6(strtrim(items{k}));
+        i=find(names==letter,1);
+        if isempty(i)||seen(i)
+            error('VC:Bounds','Use each coordinate once in every region. Check the row for %s.',letter);
+        end
+        unbound=intersect(symvar(b),[sym('x') sym('y') sym('z')]);
+        if ~all(ismember(unbound,vars(1:i-1)))
+            error('VC:Order','The %s limits can depend only on coordinates integrated later. Change the order or rewrite the limits for the new slice.',letter)
+        end
+        B(i,:)=b;labels{i}=str;seen(i)=true;
+    end
+    for i=1:numel(parts)
+        if isequal(parts{i},B),error('VC:Bounds','This region is repeated. Include it once.');end
+    end
+    parts{end+1}=B; %#ok<AGROW>
+    if numel(items)>n,L{end+1}=['#Region ' num2str(numel(parts))];end %#ok<AGROW>
+    L=[L labels]; %#ok<AGROW>
+end
+end
+
+function [letter,b,str]=boundVC6(item)
+% Preserve strict and inclusive endpoints in the readback. They have
+% identical integrals for regular densities. Green uses the closure.
+plain=regexp(item,'^([^<>=]+?)\s*(<=|<|>=|>)\s*([xyz])\s*(<=|<|>=|>)\s*([^<>=]+)$','tokens','once');
+op={'<=','<='};
+if ~isempty(plain)
+    letter=plain{3};op=plain([2 4]);lim=plain([1 5]);
+    if startsWith(op{1},'>') && startsWith(op{2},'>')
+        op=strrep(fliplr(op),'>','<');lim=fliplr(lim);
+    end
+    if ~all(startsWith(op,'<')),error('VC:Bounds','Use two inequalities pointing the same way.');end
+else
+    ab=regexp(item,'^abs\s*\(\s*([xyz])\s*\)\s*(<=|<)\s*([^<>=]+)$','tokens','once');
+    pair=regexp(item,'^([xyz])\s*\|\s*([^|]+)\|\s*([^|]+)$','tokens','once');
+    if isempty(pair),pair=regexp(item,'^([xyz])\s*=\s*\[\s*([^,]+),\s*([^,]+)\]$','tokens','once');end
+    if ~isempty(ab)
+        letter=ab{1};op=ab([2 2]);lim={['-(' ab{3} ')'],ab{3}};
+    elseif ~isempty(pair)
+        letter=pair{1};lim=pair(2:3);
+    else
+        error('VC:Bounds','Use 0 <= x <= 1, abs(x) <= 1 or x | 0 | 1. Include bounds for every coordinate.');
+    end
+end
+b=sym([0 0]);shown=cell(1,2);
+for i=1:2
+    [p,src]=entryVC(lim{i},'Bound');
+    if ~isscalar(p),error('VC:Bounds','Each bound must be a scalar.');end
+    b(i)=p;form=Math3InputTex(src,p);
+    if isempty(form),shown{i}=tx(p);else,shown{i}=form{1};end
+end
+if isAlways(b(1)>b(2),'Unknown','false')
+    error('VC:Bounds','The lower %s bound exceeds the upper bound. Recheck the slice.',letter);
+end
+op=strrep(op,'<=','\leq ');
+str=[shown{1} ' ' op{1} letter ' ' op{2} shown{2}];
+end
+
+function checkSlicesVC6(vars,parts)
+% Numerical probes detect errors, never establish a global inequality.
+for j=1:numel(parts)
+    B=parts{j};pts={};
+    for k=1:numel(vars)
+        if ~all(ismember(symvar(B(k,:)),vars(1:k-1))),break;end
+        if k==1
+            lo=double(B(k,1));hi=double(B(k,2));
+        else
+            lo=sampleDrawVC(B(k,1),vars(1:k-1),pts);
+            hi=sampleDrawVC(B(k,2),vars(1:k-1),pts);
+        end
+        if any(~isfinite([lo(:);hi(:)])) || ~isreal([lo hi])
+            error('VC:Domain','Region %d has a nonreal or undefined %s limit. Check its domain.',j,char(vars(k)))
+        end
+        if any(hi<lo-64*eps(max(1,max(abs([lo(:);hi(:)])))),'all')
+            error('VC:Bounds','Region %d has crossed %s limits. Split at the crossing or correct the bounds.',j,char(vars(k)))
+        end
+        if k==numel(vars),continue;end
+        f=linspace(0,1,65);
+        % Stay just inside curved outer edges when testing an inner root.
+        if k==2,f([1 end])=[1e-10 1-1e-10];end
+        grid=lo(:)+(hi(:)-lo(:))*f;
+        grid(:,1)=lo(:)+(hi(:)-lo(:))*f(1);grid(:,end)=hi(:)-(hi(:)-lo(:))*(1-f(end));
+        if k==2,pts{1}=repmat(pts{1}(:),1,numel(f));end
+        pts{k}=grid; %#ok<AGROW>
+    end
+end
+end
+
+function [parts,fields]=splitFieldVC6(vars,parts,f,data)
+% Split at actual changes of formula before integrating. The value on a
+% single interface is retained in the preview and has zero volume.
+if isempty(data),fields=repmat({f},size(parts));return;end
+j=find(ismember(vars,sym(data.axis)),1);
+if isempty(j),error('VC:Pieces','Use a coordinate from this region for the pieces.');end
+out={};fields={};defs=data.bounds;
+for k=1:numel(parts)
+    B=parts{k};limits=B(j,:);
+    if ~isempty(symvar(limits))
+        error('VC:Pieces','For pieces in %s, use numerical limits on %s. Split the region first or make %s the outer coordinate.',data.axis,data.axis,data.axis);
+    end
+    cuts=limits;
+    for i=1:numel(defs)
+        if defs(i).other,continue;end
+        for edge=[defs(i).lo defs(i).hi]
+            if ~isempty(symvar(edge)),error('VC:Pieces','Use numerical breakpoints for a piecewise density.');end
+            if isAlways(edge>limits(1) & edge<limits(2)),cuts(end+1)=edge;end %#ok<AGROW>
+        end
+    end
+    [~,ix]=sort(double(cuts));cuts=cuts(ix);
+    for h=1:numel(cuts)-1
+        if isequal(cuts(h),cuts(h+1)) && numel(cuts)>2,continue;end
+        B(j,:)=cuts(h:h+1);mid=sum(B(j,:))/2;g=sym(0);
+        for i=1:numel(defs)
+            if defs(i).other,g=data.values{i};
+            elseif isAlways(mid>defs(i).lo & mid<defs(i).hi)
+                g=data.values{i};break
+            end
+        end
+        out{end+1}=B;fields{end+1}=g; %#ok<AGROW>
+    end
+end
+parts=out;
+end
+
+function [regions,vertices,rows]=polygonVC6(raw,vars)
+% An ordered outline defines a region. The Green direction is independent.
+[legs,t,rows,kind]=linePathVC(strtrim(raw),'','');
+if ~strcmp(kind,'vertices') || numel(legs)<2 || numel(legs(1).path)~=2
+    error('VC:Polygon','Enter at least three planar vertices in order, e.g. [0,0] -> [4,0] -> [1,2].')
+end
+paths=vertcat(legs.path);
+vertices=[subs(paths,t,0);subs(paths(end,:),t,1)];
+if ~isempty(symvar(vertices)) || ~realFiniteVC(vertices)
+    error('VC:Polygon','Use finite numerical (x,y) vertices. For parameters, enter bounds instead.')
+end
+if zeroVC(vertices(1,:)-vertices(end,:))
+    vertices=vertices(1:end-1,:);rows(end)=[];
+end
+n=size(vertices,1);
+if n<3 || n>16
+    error('VC:Polygon','Use 3 to 16 different vertices. Closing the outline is automatic.')
+end
+next=[2:n 1];
+% For each directed edge, test all vertices for contact and side changes.
+% Non-adjacent touches and backtracking along an edge are invalid too.
+D=vertices(next,:)-vertices;
+X=repmat(vertices(:,1).',n,1);X=X-X.';
+Y=repmat(vertices(:,2).',n,1);Y=Y-Y.';
+side=double(sign(simplify(repmat(D(:,1),1,n).*Y-repmat(D(:,2),1,n).*X)));
+between=double(sign(simplify(X.*X(next,:)+Y.*Y(next,:))))<=0;
+touch=side==0 & between;
+touch(sub2ind([n n],1:n,1:n))=false;
+touch(sub2ind([n n],1:n,next))=false;
+straddle=side.*side(:,next)<0;
+if any(touch | (straddle & straddle.'),'all')
+    error('VC:Polygon','Use a simple polygon. Check the vertex order for crossings, repeated points or overlapping edges.')
+end
+rows{1}='!Polygon vertices in (x,y) order. Join the last vertex to the first to enclose the region.';
+% Sort by the outer coordinate. Within each open strip the set and
+% order of intersected edges are fixed. Pair them to cover concavities.
+V=vertices;
+if strcmp(char(vars(1)),'y'),V=V(:,[2 1]);end
+u=V(:,1);v=V(:,2);
+[idx,change]=polygonSortVC6(u);
+cuts=u(idx(change));rankU=zeros(n,1);rankU(idx)=cumsum(change);
+regions={};
+for k=1:numel(cuts)-1
+    a=cuts(k);b=cuts(k+1);
+    left=rankU<=k;
+    i=find(xor(left,left(next)));j=reshape(next(i),[],1);
+    m=(v(j)-v(i))./(u(j)-u(i));
+    lines=simplify(v(i)+m.*(vars(1)-u(i)));
+    [order,uniqueLine]=polygonSortVC6(subs(lines,vars(1),(a+b)/2));
+    if isempty(i) || mod(numel(i),2) || ~all(uniqueLine)
+        error('VC:Polygon','Could not pair edges. Check the outline or give explicit bounds.')
+    end
+    for p=1:2:numel(i)
+        regions{end+1}=[a b;lines(order(p)) lines(order(p+1))]; %#ok<AGROW>
+    end
+end
+rows{end+1}=['!Split at vertex ' char(vars(1)) ' values. Between cuts, pair the crossed edges in increasing ' char(vars(2)) ' order.'];
+end
+
+function [idx,change]=polygonSortVC6(values)
+% Order numerically but retain the original symbolic bounds.
+[~,idx]=sort(double(values));
+steps=double(sign(simplify(values(idx(2:end))-values(idx(1:end-1)))));
+if any(steps<0) || any(~isfinite(steps))
+    error('VC:Polygon','The edge positions are too close to order reliably. Enter explicit bounds.')
+end
+change=[true;steps(:)>0];
+end
+
+function r=regionSolveVC6(id,mode,v,preview,s)
+r.mode=mode;r.status='Preview';r.result=[];r.target=[];r.direct=[];r.centre=[];
+r.answer={};r.working={};r.checks={};r.plot=[];r.graphs={};r.reuse=cell(0,2);
+r.inputWarning=s.inputWarning(v);isGreen=id==13;n=2+(id==12);
+q=[sym('x') sym('y') sym('z')];xyz=q;q=q(1:n);
+for j=[3 5]
+    if isempty(v{j}),v{j}=s.choices{j}{1};end
+    k=find(strcmpi(v{j},s.choices{j}),1);
+    if isempty(k),error('VC:Option','Check the integration order and calculation method.');end
+    v{j}=s.choices{j}{k};
+end
+r.order=v{3};r.operation=v{5};density=strcmp(v{5},'Mass and centre');
+letters=fliplr(regexp(v{3},'[xyz]','match'));
+vars=sym(zeros(1,n));
+for j=1:n,vars(j)=sym(letters{j});end
+[parts,V,bounds]=regionsVC6(v{2},vars);
+if isGreen && contains(v{1},{'<','>','|','≤','≥'})
+    error('VC:Green','Green requires continuous first partials. Check pieces and interfaces separately, or use Line integrals.');
+end
+data=[];
+if ~isGreen && contains(v{1},{'<','>','|','≤','≥'})
+    [f,source,~,data]=fieldVC(v{1},id);rows={};
+    for j=1:numel(source)
+        rows=[rows echoVC('f',source{j},data.values{j}) data.regions(j)]; %#ok<AGROW>
+    end
+    rows{end+1}='!Gaps are zero unless an otherwise row is given.';
+else
+    [f,rows]=lineFieldVC(v{1},1+4*isGreen,q);
+end
+if numel(f)~=1+isGreen || (n==2 && ~isempty(regexp(v{1},'\<z\>','once')))
+    if isGreen,error('VC:Field','Give a planar field [P,Q] or P*dx+Q*dy.');end
+    error('VC:Field','Use a scalar integrand in the coordinates of the region.');
+end
+[mine,guess]=optionalVC(v{4},'Your answer');
+if ~isempty(mine) && (~isscalar(mine)||~isempty(intersect(xyz,symvar(mine))))
+    error('VC:Answer','Enter the final scalar value with all coordinates integrated out.');
+end
+r.q=q;r.field=f;r.regions=parts;r.variables=vars;r.vertices=V;
+desc=['!Cartesian coordinates. Integrate ' strjoin(fliplr(letters),' then ') '. ' v{5} '.'];
+r.preview=[{'#What MATLAB read'} rows {desc} bounds guess];
+if ~isempty(V)
+    if isGreen,r.preview{end+1}='!The vertices define the region. The direction menu sets the sign for Green.';end
+    r.preview{end+1}='#Slice limits from the vertices';
+    for j=1:numel(parts)
+        B=parts{j};
+        r.preview{end+1}=[sprintf('D_{%d}:\\quad ',j) tx(B(1,1)) '\leq ' letters{1} '\leq ' tx(B(1,2)) ...
+            ',\quad ' tx(B(2,1)) '\leq ' letters{2} '\leq ' tx(B(2,2))];
+    end
+end
+if numel(parts)>1 && isempty(V),r.preview{end+1}='!Each set of bounds is added once. Check that their interiors do not overlap.';end
+if preview,return;end
+ids=unique([xyz reshape(symvar([f mine]),1,[]) reshape(symvar(vertcat(parts{:})),1,[])],'stable');
+old=assumptions(ids);restore=onCleanup(@()restoreVC(ids,old));
+for j=1:numel(ids),assume(ids(j),'real');end
+if isempty(V),checkSlicesVC6(vars,parts);end
+r.status='Calculated';dir=0;verify=false;label='I';integrand=f;
+r.checks={'#Region and limits','!Check that every slice runs from lower to upper across the entire region. Numerical samples can catch crossings but cannot prove the bounds.'};
+if ~isempty(setdiff(symvar(vertcat(parts{:})),vars))
+    r.checks{end+1}='!Assume parameters give real, finite, ordered limits. Check these restrictions before using the result.';
+end
+if isGreen
+    dir=1;if ismember(k,[2 4]),dir=-1;end
+    verify=k>=3;
+    [r,integrand]=greenSetupVC6(r,f,q,dir);
+    label='W';
+else
+    r.working={'#Set up the integral',...
+        '!Use Cartesian slices. Hold all remaining coordinates fixed while integrating the innermost variable.'};
+    if density
+        label='m';
+        if isempty(data) && isAlways(f<0,'Unknown','false'),error('VC:Density','Mass needs a nonnegative density. For signed quantities choose Integral.');end
+        r.working=[r.working {'!Use the field as a nonnegative density. Divide each first moment by the total mass.'}];
+    elseif isempty(data) && isequal(f,sym(1))
+        if n==2,label='A';else,label='V';end
+    end
+    r.checks{end+1}='!Use finite integrable data. Keep original domain restrictions. Reversing the order on a nonrectangular region requires new bounds.';
+end
+r.working{end+1}=['!Order from the inside out. ' strjoin(fliplr(letters),' then ') '.'];
+if ~isempty(V)
+    r.working=[r.working {'!Draw the polygon. For each strip, intersect a slice with the edges. Use the line through each pair of edge vertices.',...
+        'v=v_1+\frac{v_2-v_1}{u_2-u_1}(u-u_1)',...
+        ['u=' letters{1} ',\quad v=' letters{2}]}];
+end
+r.working{end+1}=['!The outer coordinate is ' letters{1} '. Each inner bound may use only the coordinates further out.'];
+if n==2 && strcmp(letters{1},'x'),r.working{end+1}='!Vertical slice. Read y from bottom to top.';
+elseif n==2,r.working{end+1}='!Horizontal slice. Read x from left to right.';
+else,r.working{end+1}=['!Project onto the ' letters{1} letters{2} ' plane. The innermost limits run between the two surfaces.'];
+end
+[parts,fields]=splitFieldVC6(vars,parts,integrand,data);
+if ~isempty(data),r.working{end+1}='!Split at the changes of formula. An isolated endpoint has zero area or volume.';end
+[val,L,partials,totals]=nestedVC6(fields,vars,parts);
+r.working=[r.working L];r.integrand=integrand;
+if isGreen
+    val=dir*val;
+    if dir<0,r.working{end+1}=['W=-\left(' tx(-val) '\right)=' tx(val)];end
+    if ~wholeSpaceVC6(v{1})
+        r.status='Check domain';
+        r.answer=[{'!Area side only. Check continuous first partials throughout the region and its boundary before identifying this with circulation.'} ...
+            resultVC('I_{\rm area,signed}',val) {'!A singularity can invalidate Green even when the curl simplifies to zero. Use Line integrals for the actual boundary.'}];
+        r.working{end+1}='!The theorem is conditional. The original domain still needs checking.';
+        r.graphs={};r=regionGraphsVC6(r,vars,parts,dir);return
+    end
+end
+r.result=val;r.target=val;
+r.answer=resultVC(label,val);
+r.reuse=[{'Result',val};r.reuse];
+if isGreen
+    r.answer=[r.answer resultVC('Q_x-P_y',integrand)];
+    if dir<0,reason='!Clockwise circulation is the negative of the positive area integral.';
+    else,reason='!Positive direction. Counterclockwise travel keeps the region on the left.';end
+    r.answer{end+1}=reason;
+    if verify,r=verifyGreenVC6(r,vars,parts,V,dir);end
+elseif density
+    r=centreVC6(r,q,vars,parts,fields,val);
+elseif strcmp(label,'A')||strcmp(label,'V')
+    r.answer{end+1}='!Integrating 1 gives the geometric measure of the region. A negative result signals reversed limits.';
+else
+    r.answer{end+1}='!A signed total. Positive and negative contributions can cancel.';
+end
+if ~isempty(partials) && ~contains(char(partials(1)),'piecewise(')
+    r.reuse(end+1,:)={'After first integral (region 1)',partials(1)};
+end
+if ~isempty(mine),r=checkVC(mine,r);end
+r=regionGraphsVC6(r,vars,parts,dir,fields,partials,totals);
+end
+
+function ok=wholeSpaceVC6(raw)
+% Reuse the conservative smoothness check. Ignore only the field label.
+raw=regexprep(raw,'^[A-Za-z]\w*(?:\([xyz](?:,\s*[xyz])*\))?\s*=(?!=)','');
+ok=wholeSpaceVC(raw);
+end
+
+function [total,L,first,sumParts]=nestedVC6(f,vars,parts)
+% Bounds and variables are stored outside in. Evaluate inside out.
+n=numel(vars);sumParts=sym(zeros(1,numel(parts)));L={};first=sumParts;
+for k=1:numel(parts)
+    B=parts{k};g=f{k};left='';right='';
+    for j=1:n
+        left=[left '\int_{' tx(B(j,1)) '}^{' tx(B(j,2)) '}']; %#ok<AGROW>
+        right=['\,d' tx(vars(j)) right]; %#ok<AGROW>
+    end
+    name=sprintf('I_{%d}',k);
+    L=[L {['#Region ' num2str(k) ' - setup'],[name '=' left '\left(' tx(g) '\right)' right]}]; %#ok<AGROW>
+    for j=n:-1:1
+        [g,steps]=lineIntegralVC(g,vars(j),B(j,1),B(j,2),k);
+        if hasUnresolvedVC6(g,vars(j))
+            error('VC:Unresolved','No closed form at the %s step in region %d. Try another order or split the bounds.',char(vars(j)),k);
+        end
+        steps{1}=sprintf('#Region %d - integrate %s',k,char(vars(j)));
+        L=[L steps]; %#ok<AGROW>
+        if j==n,first(k)=g;end
+    end
+    sumParts(k)=g;
+end
+total=simplify(sum(sumParts));
+if numel(parts)>1
+    L{end+1}='#Combine the regions';
+    for k=1:numel(parts),L{end+1}=[sprintf('I_{%d}=',k) tx(sumParts(k))];end %#ok<AGROW>
+    L{end+1}=['I=\sum_{j=1}^{' num2str(numel(parts)) '}I_j=' tx(total)];
+end
+end
+
+function bad=hasUnresolvedVC6(g,v)
+bad=has(g,v) || contains(char(g),'int(');
+end
+
+function r=centreVC6(r,q,vars,parts,f,m)
+r.answer{end+1}='!Mass assumes a nonnegative density. A centre of mass requires positive total mass.';
+if isAlways(m<=0,'Unknown','false')
+    r.checks{end+1}='!Check the density. A nonpositive mass gives no physical centre of mass.';return
+end
+r.working{end+1}='#First moments and centre of mass';
+symbol='\int\!\!\int_D';dv='\,dA';
+if numel(q)==3,symbol='\int\!\!\int\!\!\int_V';dv='\,dV';end
+centre=sym(zeros(size(q)));
+for j=1:numel(q)
+    product=cellfun(@(a)simplify(q(j)*a),f,'UniformOutput',false);t=tx(q(j));
+    [moment,L]=nestedVC6(product,vars,parts);
+    r.working=[r.working {['#Moment for ' t],...
+        ['M_{' t '}=' symbol t '\rho' dv]} L ...
+        {['\bar{' t '}=\frac{M_{' t '}}{m}=\frac{' tx(moment) '}{' tx(m) '}=' tx(simplify(moment/m))]}];
+    centre(j)=simplify(moment/m);
+end
+r.centre=centre;label='(\bar{x},\bar{y})';
+if numel(q)==3,label='(\bar{x},\bar{y},\bar{z})';end
+r.answer=[r.answer resultVC(label,centre)];
+r.reuse(end+1,:)={'Centre of mass',centre};
+r.checks{end+1}='!Each coordinate of the centre must lie between the corresponding extreme coordinates of the region.';
+end
+
+function [r,curl]=greenSetupVC6(r,F,q,dir)
+qx=diff(F(2),q(1));py=diff(F(1),q(2));curl=simplify(qx-py);
+r.reuse={'Curl integrand',curl;'Vector field',F};
+r.working={'#Green''s theorem - circulation',...
+    '!Use continuous first partials on an open set covering the region and its boundary. Orient each simple piecewise smooth boundary with the interior on the left.',...
+    '\oint_{\partial D}P\,dx+Q\,dy=\int\!\!\int_D(Q_x-P_y)\,dA',...
+    ['P=' tx(F(1)) ',\quad Q=' tx(F(2))],...
+    ['Q_x=' tx(qx) ',\quad P_y=' tx(py)],...
+    ['Q_x-P_y=\left(' tx(qx) '\right)-\left(' tx(py) '\right)=' tx(curl)]};
+if dir<0,r.working{end+1}='!Clockwise requested. Compute the positive area side, then negate once.';end
+r.checks={'#Circulation and curl',...
+    '!Use Q differentiated in x minus P differentiated in y. Reversing the direction reverses the sign. Internal edges of adjacent pieces cancel.'};
+if ~any(ismember(symvar(curl),q))
+    r.checks{end+1}='!Constant curl. Multiply it by area for a positive boundary, then apply the direction sign.';
+end
+end
+
+function r=verifyGreenVC6(r,vars,parts,V,dir)
+% Compute the boundary separately, using the original P,Q. For a polygon
+% keep its actual edges, not the artificial seams of the slice partition.
+p=sym('t');index=0;
+while ismember(p,symvar([r.field reshape(vertcat(parts{:}),1,[])]))
+    index=index+1;p=sym(['t' num2str(index)]);
+end
+old=assumptions(p);restore=onCleanup(@()restoreVC(p,old));assume(p,'real');
+legs={};
+if ~isempty(V)
+    next=[2:size(V,1) 1];
+    crossSum=sum(V(:,1).*V(next,2)-V(next,1).*V(:,2));
+    if sign(double(crossSum))~=dir,V=V([1 end:-1:2],:);end
+    for j=1:size(V,1)
+        legs{end+1}=V(j,:)+p*(V(next(j),:)-V(j,:)); %#ok<AGROW>
+    end
+else
+    swap=strcmp(char(vars(1)),'y');
+    for j=1:numel(parts)
+        B=parts{j};a=B(1,1);b=B(1,2);u=vars(1);
+        low=B(2,1);high=B(2,2);
+        left=subs([low high],u,a);right=subs([low high],u,b);
+        fwd=a+p*(b-a);back=b+p*(a-b);
+        paths={[fwd subs(low,u,fwd)],[b right(1)+p*(right(2)-right(1))],...
+            [back subs(high,u,back)],[a left(2)+p*(left(1)-left(2))]};
+        if swap,paths=cellfun(@fliplr,paths,'UniformOutput',false);end
+        if dir*(1-2*swap)<0
+            paths=cellfun(@(v)subs(v,p,1-p),fliplr(paths),'UniformOutput',false);
+        end
+        legs=[legs paths]; %#ok<AGROW>
+    end
+end
+steps={'#Independent boundary integral',...
+    '!Traverse each edge in the selected direction. Contributions on shared edges cancel.',...
+    ['\int_C P\,dx+Q\,dy=\int_0^1\mathbf F(\mathbf r)\cdot\mathbf r^{\prime}\,d' tx(p)]};
+total=sym(0);count=0;
+for j=1:numel(legs)
+    path=simplify(legs{j});der=simplify(diff(path,p));
+    if zeroVC(der),continue;end
+    count=count+1;F=simplify(subs(r.field,r.q,path));f=simplify(sum(der.*F));
+    [val,lines]=lineIntegralVC(f,p,sym(0),sym(1),count);
+    if hasUnresolvedVC6(val,p)
+        r.checks{end+1}='!Boundary check inconclusive. Evaluate the individual curves with Line integrals.';
+        r.answer{end+1}='!The area calculation is complete. An independent boundary integral remained unevaluated.';return
+    end
+    steps=[steps {['#Edge ' num2str(count)],...
+        ['\mathbf r(' tx(p) ')=' vecVC(path)],...
+        ['\mathbf r^{\prime}=' vecVC(der)],...
+        ['\mathbf F(\mathbf r)=' vecVC(F)]} lines(2:end) ...
+        {['W_{' num2str(count) '}=' tx(val)]}]; %#ok<AGROW>
+    total=total+val;
+end
+r.direct=simplify(total);delta=simplify(r.direct-r.result);
+r.working=[r.working steps {'#Compare both calculations',...
+    ['W_{\rm boundary}=\sum_{j=1}^{' num2str(count) '}W_j=' tx(r.direct)],...
+    ['W_{\rm boundary}-W_{\rm Green}=' tx(delta)]}];
+r.answer=[r.answer resultVC('W_{\rm boundary}',r.direct)];
+r.reuse(end+1,:)={'Boundary integral',r.direct};
+if zeroVC(delta)
+    r.answer{end+1}='!The direct boundary integral and signed area result agree exactly.';
+else
+    r.answer{end+1}='!Agreement was not established. Check the original field, domain and boundary direction.';
+end
+r.checks=[r.checks {'#Boundary check',['W_{\rm boundary}-W_{\rm Green}=' tx(delta)]}];
+end
+
+function r=regionGraphsVC6(r,vars,regions,orientation,fields,partials,totals)
+% Geometry remains available even when the integrand cannot be sampled.
+if ~all(ismember(symvar(vertcat(regions{:})),vars))
+    r.checks{end+1}='!For a region graph give numerical values to parameters in the bounds.';
+    return
+end
+try
+    g.dir=orientation;g.names=arrayfun(@(i)char(vars(i)),1:numel(vars));g.solid=numel(vars)==3;
+    g.parts=cell(size(regions));n=161;if g.solid,n=55;end
+    t=(1-cos(linspace(0,pi,n)))/2; % Cluster samples near curved ends.
+    for k=1:numel(regions)
+        b=regions{k};u=double(b(1,1))+double(b(1,2)-b(1,1))*t;
+        u([1 end])=double(b(1,:));
+        lo=sampleDrawVC(b(2,1),vars(1),{u});hi=sampleDrawVC(b(2,2),vars(1),{u});
+        if any(~isfinite([u lo hi])) || any(hi<lo-64*eps(max(abs([lo hi]))))
+            error('VC:Graph','Invalid slice')
+        end
+        h.outline=[u fliplr(u) u(1);lo fliplr(hi) lo(1)].';
+        j=(n+1)/2;if hi(j)<=lo(j),[~,j]=max(hi-lo);end
+        h.slice=[u(j) lo(j);u(j) hi(j)];h.section=j;
+        if g.solid
+            U=repmat(u,n,1);V=lo+t.'*(hi-lo);V([1 end],:)=[lo;hi];
+            Z=cell(1,2);
+            for side=1:2
+                Z{side}=sampleDrawVC(b(3,side),vars(1:2),{U,V});
+            end
+            % At curved edges a square root may be just outside its domain
+            % in floating point. Resample those edge points just inside.
+            bad=~isfinite(Z{1}+Z{2});
+            if any(bad,'all') && ~any(bad(2:end-1,2:end-1),'all')
+                w=1e-10+(1-2e-10)*t;
+                a=double(b(1,1))+double(b(1,2)-b(1,1))*w;
+                L=sampleDrawVC(b(2,1),vars(1),{a});H=sampleDrawVC(b(2,2),vars(1),{a});
+                X=repmat(a,n,1);Y=L+w.'*(H-L);
+                for side=1:2
+                    Z{side}(bad)=sampleDrawVC(b(3,side),vars(1:2),{X(bad),Y(bad)});
+                end
+            end
+            if any(~isfinite(Z{1}+Z{2}),'all') || ...
+                    any(Z{2} < Z{1}-64*eps(max(abs([Z{1}(:);Z{2}(:)]))),'all')
+                error('VC:Graph','Invalid surface')
+            end
+            id=reshape(1:n*n,n,n);
+            ix=[id(1,:) id(2:end,end).' id(end,end-1:-1:1) id(end-1:-1:1,1).'];
+            h.low={U,V,Z{1}};h.high={U,V,Z{2}};
+            h.wall={[U(ix);U(ix)],[V(ix);V(ix)],[Z{1}(ix);Z{2}(ix)]};
+            i=id((n+1)/2,j);
+            if Z{2}(i)<=Z{1}(i),[~,i]=max(Z{2}(:)-Z{1}(:));end
+            h.column=i;
+            h.line={[U(i) U(i)],[V(i) V(i)],[Z{1}(i) Z{2}(i)]};
+        end
+        g.parts{k}=h;
+    end
+    if g.solid
+        r.graphs={'Solid and inner bounds','Projected region'};
+        r.checks{end+1}='!The orange segment runs between the inner limits. Project onto the other two axes to check the remaining bounds.';
+    elseif orientation~=0
+        r.graphs={'Region and boundary direction'};
+        r.checks{end+1}='!Arrows follow the chosen boundary direction around each piece. Opposite traversals of a shared edge cancel.';
+    else
+        r.graphs={'Region and inner bounds'};
+        r.checks{end+1}='!Each orange slice runs from the lower to the upper inner bound at one fixed outer coordinate.';
+    end
+    % The geometry-only domain check supplies no fields or valid circulation.
+    if nargin==7 && ~isempty(r.result)
+        try
+            [r,g]=heightPagesVC6(r,g,regions,vars,fields,partials,totals);
+        catch
+            r.checks{end+1}='!Height plot unavailable for this expression. The integral is computed symbolically, independently of the graph.';
+        end
+    end
+    r.plot=@(ax,page,scale)drawRegionVC6(ax,page,scale,g);
+catch
+    r.graphs={};r.plot=[];
+    r.checks{end+1}='!Region sampling unavailable. Check the real domain and the order of your limits.';
+end
+end
+
+function drawRegionVC6(ax,page,scale,g)
+cla(ax,'reset');hold(ax,'on');grid(ax,'on')
+ink=[.10 .18 .27];teal=[0 .39 .38];orange=[.87 .30 .04];blue=[.09 .33 .72];
+set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
+    'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+v=g.names;
+if page>1+g.solid
+    drawHeightVC6(ax,scale,g.sheets{page-1-g.solid},ink,blue,orange);
+    hold(ax,'off');return
+end
+if g.solid && page==1
+    [names,order]=sort(v);
+    for k=1:numel(g.parts)
+        h=g.parts{k};
+        surf(ax,h.low{order},'FaceColor',blue,'FaceAlpha',.30,'EdgeColor','none');
+        surf(ax,h.high{order},'FaceColor',teal,'FaceAlpha',.34,'EdgeColor','none');
+        surf(ax,h.wall{order},'FaceColor',teal,'FaceAlpha',.12,'EdgeColor','none');
+        edge=cellfun(@transpose,h.wall,'UniformOutput',false);
+        plot3(ax,edge{order},'Color',teal,'LineWidth',.95)
+        plot3(ax,h.line{order},'-o','Color',orange,'LineWidth',3,'MarkerFaceColor',orange);
+    end
+    view(ax,34,25);axis(ax,'padded');xlabel(ax,names(1));ylabel(ax,names(2));zlabel(ax,names(3));
+    heading={'Solid and inner limits',sprintf('Orange segment along %c at fixed %c and %c',v(3),v(1),v(2))};
+else
+    [names,order]=sort(v(1:2));xlabel(ax,names(1));ylabel(ax,names(2));
+    points=cellfun(@(h)h.outline(:,order),g.parts,'UniformOutput',false);
+    allP=vertcat(points{:});lo=min(allP,[],1);hi=max(allP,[],1);
+    span=hi-lo;span(span==0)=1;pad=.10*span;
+    xlim(ax,[lo(1)-pad(1),hi(1)+pad(1)]);ylim(ax,[lo(2)-pad(2),hi(2)+pad(2)]);
+    aspect=max(span,.35*max(span));pbaspect(ax,[aspect max(aspect)]);
+    for k=1:numel(points)
+        p=points{k};
+        patch(ax,p(:,1),p(:,2),[.80 .93 .91],'EdgeColor',teal,'LineWidth',1.8);
+    end
+    for k=1:numel(points)
+        if g.dir==0
+            p=g.parts{k}.slice(:,order);
+            plot(ax,p(:,1),p(:,2),'-o','Color',orange,'LineWidth',3,'MarkerFaceColor',orange,'MarkerEdgeColor','w');
+        else
+            p=points{k};
+            if g.dir*(order(2)-order(1))<0,p=flipud(p);end
+            boundaryArrowsVC6(ax,p,span./aspect*max(aspect),orange);
+        end
+    end
+    label='Region D';if g.solid,label=['Projection onto the ' names '-plane'];end
+    heading={label,sprintf('Orange slice along %c at fixed %c',v(2),v(1))};
+    if g.dir~=0
+        label='Counterclockwise';if g.dir<0,label='Clockwise';end
+        heading={'Boundary of D',[label ' around each piece']};
+    end
+end
+title(ax,heading,'Color',ink,'Interpreter','none');hold(ax,'off')
+end
+
+function boundaryArrowsVC6(ax,p,units,color)
+% Orient in the physical x,y plane. Use screen proportions for arrowheads.
+origin=p(1,:);p=(p-origin)./units;
+arc=[0;cumsum(vecnorm(diff(p),2,2))];keep=[true;diff(arc)>0];L=arc(end);
+if L<=0,return;end
+d=min(.011,.025*L);a=(.09:.25:.84).'*L;
+tip=interp1(arc(keep),p(keep,:),a+d);tail=interp1(arc(keep),p(keep,:),a-d);
+for k=1:numel(a)
+    u=tip(k,:)-tail(k,:);if norm(u)==0,continue;end
+    w=[-u(2) u(1)];tri=origin+[tip(k,:);tail(k,:)+.65*w;tail(k,:)-.65*w].*units;
+    patch(ax,tri(:,1),tri(:,2),color,'EdgeColor','w','LineWidth',.6);
+end
+end
+
+function [r,g]=heightPagesVC6(r,g,regions,vars,fields,partials,totals)
+% Plot f itself for a plate. For a solid, reuse the exact first integration
+% from Working. Stacked layers over the same base add before sampling.
+[a,order]=sort(g.names(1:2));uv=vars(1:2);
+groups={1:numel(regions)};heights=fields;
+if g.solid
+    pending=true(size(regions));layers=cell(size(regions));
+    for k=1:numel(regions)
+        if ~pending(k),continue;end
+        mask=cellfun(@(b)isequal(b(1:2,:),regions{k}(1:2,:)),regions);
+        layers{k}=find(mask);pending(mask)=false;
+    end
+    layers=layers(~cellfun(@isempty,layers));
+    groups=cellfun(@(idx)idx(1),layers,'UniformOutput',false);
+    heights=cellfun(@(idx)simplify(sum(partials(idx))),layers,'UniformOutput',false);
+end
+extra=setdiff(symvar([heights{:}]),uv);factor=sym(1);unit='';
+if isscalar(extra)
+    per=cellfun(@(e)simplify(e/extra),heights,'UniformOutput',false);
+    if ~any(has([per{:}],extra),'all')
+        heights=per;factor=extra;unit=['/' tx(extra)];
+    end
+end
+if ~isempty(extra) && isempty(unit)
+    r.checks{end+1}='!Only the geometry is shown. Give numerical values to the remaining field parameters to plot the heights.';
+    return
+end
+sheets=cell(size(groups));pages=cell(size(groups));
+for m=1:numel(groups)
+    idx=groups{m};eq=heights;
+    p.names=a;p.solid=g.solid;p.dir=g.dir;p.patches=cell(size(idx));p.unit=unit;
+    total=r.result;p.part='';p.axis='f';p.inner=g.names(2);p.outer=g.names(1);p.limits='';
+    if g.solid
+        total=sum(totals(layers{m}));eq=heights(m);p.axis='H';p.inner=g.names(3);
+        if isscalar(layers{m})
+            L=regions{idx}(3,:);
+            p.limits=['_{' tx(L(1)) '}^{' tx(L(2)) '}'];
+            if numel(p.limits)>62,p.limits='';end
+        end
+        pages{m}=['After integrating in ' p.inner ' - column totals'];
+        if numel(groups)>1
+            pages{m}=[pages{m} ' (' num2str(m) ')'];
+            p.part=['_{' num2str(m) '}'];
+        end
+    elseif g.dir~=0
+        pages{m}='3D curl and circulation';p.axis='c';
+    else
+        pages{m}='3D surface and signed volume';
+    end
+    p.value=tx(simplify(total/factor));p.expression='';
+    if all(cellfun(@(e)isequal(e,eq{1}),eq)),p.expression=tx(eq{1});end
+    for j=1:numel(idx)
+        k=idx(j);h=g.parts{k};
+        if g.solid
+            U=h.low{1};V=h.low{2};e=eq{1};line=h.column;
+        else
+            % Reuse the sampled strip endpoints from the region view. Retain
+            % the precise orange slice even at a noncentral maximum.
+            n=(size(h.outline,1)-1)/2;
+            keep=unique([1:2:n h.section]);u=h.outline(keep,1).';
+            lo=h.outline(keep,2).';hi=h.outline(2*n+1-keep,2).';
+            t=(1-cos(linspace(0,pi,65).'))/2;
+            U=repmat(u,numel(t),1);V=lo+t*(hi-lo);V([1 end],:)=[lo;hi];
+            e=eq{k};line=find(keep==h.section,1);p.fixed=u(line);
+        end
+        H=sampleDrawVC(e,uv,{U,V});
+        if any(~isfinite(H),'all') || ~isequal(size(H),size(U))
+            error('VC:Height','Nonfinite sample')
+        end
+        points={U V};p.patches{j}=struct('x',points{order(1)},'y',points{order(2)},'z',H,'line',line);
+    end
+    sheets{m}=p;
+end
+g.sheets=sheets;r.graphs=[r.graphs pages];
+if g.solid
+    r.checks{end+1}=['!Graph 3 plots H after integrating in ' g.names(3) '. For f = 1 this is thickness. For density it is mass per unit projected area. Integrate H over the base for the total.'];
+    if numel(groups)>1,r.checks{end+1}='!Each different projection has its own page and subtotal. Add these once. Layers over identical bounds have already been combined.';end
+elseif g.dir~=0
+    r.checks{end+1}='!Graph 2 shows the curl Q_x - P_y over D. The orange outline is the base of each piece. Its signed volume gives counterclockwise work. Clockwise travel negates the total once.';
+else
+    r.checks{end+1}='!Graph 2 shows the surface over D. The orange slice follows the inner limits. A nonnegative height gives volume. A density gives mass.';
+end
+if ~isempty(unit)
+    r.checks{end+1}=['!The height graph is per unit ' char(factor) '. Multiply its integral by ' char(factor) ' to recover the result.'];
+end
+r.checks{end+1}='!Teal heights add and red heights subtract. The plot is sampled. The displayed integral comes from the calculation in Working.';
+end
+
+function curlTitleVC(ax,p,scale,ink)
+% Display the actual curl for either orientation. Only W changes sign.
+name=['c(x,y)' p.unit];caption=[name '=(Q_x-P_y)' p.unit];
+if isempty(p.unit),caption='c(x,y)=Q_x-P_y';end
+if ~isempty(p.expression) && numel(p.expression)<58 && ~contains(p.expression,'\begin')
+    caption=[caption '=' p.expression];
+end
+direction='\mathrm{Counterclockwise}';sgn='';
+if p.dir<0,direction='\mathrm{Clockwise}';sgn='-';end
+w=['W' p.unit];result='';
+if numel(p.value)<45 && ~contains(p.value,'\begin'),result=['=' p.value];end
+formula=[w '=' sgn '\int\!\!\int_D c' p.unit '\,dA'];
+make=@(a)['$' a '$'];
+h=title(ax,{make(caption),make([direction '\qquad ' formula result])},...
+    'Interpreter','latex','FontUnits','pixels','FontSize',round(16*scale),...
+    'FontWeight','normal','Color',ink);
+h.Units='pixels';limit=max(235,ax.OuterPosition(3)-30);
+if h.Extent(3)>limit
+    h.String={make(name),make([direction '\qquad ' w result])};
+end
+if h.Extent(3)>limit,h.String={make(direction),make(formula)};end
+end
+
+function drawHeightVC6(ax,scale,p,ink,blue,orange)
+% The base is the plane of the remaining coordinates, even for dx or dy
+% first. The upright axis in a column plot is a value, not a spatial axis.
+set(ax,'Box','off','Projection','orthographic','SortMethod','depth');
+lo=[Inf Inf 0];hi=[-Inf -Inf 0];rise=[0 0];peak=0;
+for k=1:numel(p.patches)
+    b=p.patches{k};pts=[b.x(:) b.y(:) b.z(:)];
+    lo=min(lo,min(pts,[],1));hi=max(hi,max(pts,[],1));
+    % Fit both slopes together. On triangles, x and y can be correlated.
+    d=pts-mean(pts,1);
+    if rank(d(:,1:2))==2
+        rise=rise+(d(:,1:2)\d(:,3)).';
+    end
+    peak=max(peak,max(abs(pts(:,3))));
+end
+if peak==0,peak=1;end
+for k=1:numel(p.patches)
+    b=p.patches{k};X=b.x;Y=b.y;H=b.z;
+    id=reshape(1:numel(X),size(X));
+    ix=[id(1,:) id(2:end,end).' id(end,end-1:-1:1) id(end-1:-1:1,1).'];
+    x=X(ix);y=Y(ix);z=H(ix);base=zeros(size(z));
+    % A gridded footprint preserves curved and concave regions.
+    surf(ax,X,Y,zeros(size(H)),'FaceColor',[.60 .75 .94],'FaceAlpha',.36,'EdgeColor','none');
+    wall=[z;z];
+    surf(ax,[x;x],[y;y],[base;z],heightColorsVC6(wall,peak),...
+        'FaceColor','interp','FaceAlpha',.30,'EdgeColor','none');
+    surf(ax,X,Y,H,heightColorsVC6(H,peak),'FaceColor','interp','FaceAlpha',.87,...
+        'Tag','integralHeight','EdgeColor','none');
+    % Sparse mesh makes curvature legible without obscuring a small plot.
+    ir=unique(round(linspace(1,size(H,1),10)));ic=unique(round(linspace(1,size(H,2),10)));
+    shade=.48*ink+.40;
+    plot3(ax,X(:,ic),Y(:,ic),H(:,ic),'Color',shade,'LineWidth',.5);
+    plot3(ax,X(ir,:).',Y(ir,:).',H(ir,:).','Color',shade,'LineWidth',.5);
+    plot3(ax,x,y,z,'Color',ink,'LineWidth',1.35);
+    if p.dir~=0
+        plot3(ax,x,y,base,'Color',orange,'LineWidth',2.4,'Tag','curlBase');
+        continue
+    end
+    plot3(ax,x,y,base,'Color',blue,'LineWidth',1.65);
+    if p.solid
+        i=b.line;
+        plot3(ax,X([i i]),Y([i i]),[0 H(i)],'-o','MarkerSize',5,...
+            'Color',orange,'MarkerFaceColor',orange,'LineWidth',3);
+    else
+        j=b.line;u=X(:,j);v=Y(:,j);w=H(:,j);zero=zeros(size(w));
+        surf(ax,[u u],[v v],[zero w],'FaceColor',orange,'FaceAlpha',.32,'EdgeColor','none');
+        plot3(ax,u,v,zero,'Color',orange,'LineWidth',2);
+        plot3(ax,u,v,w,'Color',orange,'LineWidth',3);
+        plot3(ax,u([1 end],[1 1]).',v([1 end],[1 1]).',[0 0;w(1) w(end)],'--','Color',orange,'LineWidth',1.6);
+    end
+end
+s=hi-lo;s(s==0)=1;pad=[.07 .07 .08].*s;
+xlim(ax,[lo(1)-pad(1),hi(1)+pad(1)]);ylim(ax,[lo(2)-pad(2),hi(2)+pad(2)]);
+if lo(3)==hi(3),zlim(ax,[-1 1]);else,zlim(ax,[lo(3)-pad(3),hi(3)+pad(3)]);end
+wide=max(s(1:2));pbaspect(ax,[max(s(1:2),.52*wide) .72*wide]);
+az=-36;if rise(1)<0,az=36;end
+if rise(2)<0,az=sign(az)*180-az;end
+view(ax,az,29);
+xlabel(ax,p.names(1));ylabel(ax,p.names(2));
+args=['(' p.names(1) ',' p.names(2) ')'];
+name=[p.axis args p.unit];value=['I' p.part p.unit '=' p.value];
+zlabel(ax,['$' name '$'],'Interpreter','latex','FontSize',round(12*scale));
+if p.dir~=0,curlTitleVC(ax,p,scale,ink);return;end
+if ~p.solid,name=['z=' name];end
+formula=name;
+if ~isempty(p.expression) && numel(p.expression)<90 && ~contains(p.expression,'\begin')
+    formula=[formula '=' p.expression];
+end
+if p.solid
+    info=['$H' args '=\int' p.limits ' f(x,y,z)\,d' p.inner '$'];
+else
+    slice=['\mathrm{Orange\ slice\ along\ }' p.inner];
+    if isscalar(p.patches)
+        s=num2str(p.fixed,5);
+        relation='=';if str2double(s)~=p.fixed,relation='\approx ';end
+        slice=[slice '\ \mathrm{at}\ ' p.outer relation s];
+    end
+    info=['$' slice '\qquad z=0\ \mathrm{at\ the\ base}$'];
+end
+if hi(3)==0 && lo(3)<0,info='$\mathrm{Red\ heights\ subtract}$';
+elseif lo(3)<0,info='$\mathrm{Teal\ adds,\ red\ subtracts}$';end
+if numel(p.value)>60 || contains(p.value,'\begin'),value='';end
+make=@(a,b)['$' a '\qquad ' b '$'];
+h=title(ax,{make(formula,value),info},'Interpreter','latex','FontUnits','pixels',...
+    'FontSize',round(16*scale),'FontWeight','normal','Color',ink);
+h.Units='pixels';limit=max(240,ax.OuterPosition(3)-38);
+if h.Extent(3)>limit
+    if p.solid,info=['$H' args '=\int f\,d' p.inner '$'];
+    elseif lo(3)>=0,info=['$' slice '$'];end
+    h.String={make(formula,value),info};
+end
+if h.Extent(3)>limit
+    if ~p.solid && lo(3)>=0,info=['$\mathrm{Orange\ slice\ along\ }' p.inner '$'];end
+    h.String={make(name,value),info};
+end
+if h.Extent(3)>limit,h.String={['$' name '$'],['$' value '$']};end
+end
+
+function rgb=heightColorsVC6(z,peak)
+% Same colour scale for the entire region. Sign is measured from zero.
+a=sqrt(abs(z)/peak);rgb=zeros([size(z) 3]);pos=[0 .39 .38];neg=[.76 .16 .17];
+for j=1:3
+    target=pos(j)*ones(size(z));target(z<0)=neg(j);
+    rgb(:,:,j)=.92+(target-.92).*(.28+.72*a);
+end
 end
