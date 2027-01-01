@@ -5,6 +5,9 @@ function [a,steps,r]=Math3Algebra(mode,varargin)
 % [a,~,r]=Math3Algebra('rewrite','(2+j*w)/(1-w^2+j*w)','Real + imaginary')
 % Math3Algebra('plot','G(s)=1/(1+s)','Auto','Magnitude','-6','6')
 % returns 2D samples. Use the GUI to inspect them on interactive axes.
+% Math3Algebra('curve','[cos(t),sin(t),t]','0','2*pi')
+% Math3Algebra('surface','z=x+y','0','1','x^2','x')
+% Math3Algebra('implicit','x^2+y^2+z^2=1')
 % Fourth field of Rewrite expression: names of complex variables (default s). Others are real.
 % For a label such as F(w)=..., a is the converted right side. For an
 % equality of expressions, a is a cell containing the two converted sides.
@@ -12,24 +15,32 @@ function [a,steps,r]=Math3Algebra(mode,varargin)
 % of the original input still apply. No commands from the form are executed.
 a=[];steps={};r=[];
 if nargin==0,Math3('General',@Math3Algebra);return;end
-modes={'Rewrite expression','Plot 2D function'};
+modes={'Rewrite expression','Plot 2D function','Plot parametric curve',...
+    'Plot 3D surface','Plot implicit 2D / 3D'};
 if isequal(mode,'@modes'),a=modes;return;end
 if isequal(mode,'@form')
-    if varargin{1}==2,a=plotForm();else,a=algebraForm();end
+    switch varargin{1}
+        case 1,a=algebraForm();
+        case 2,a=plotForm();
+        otherwise,a=geometryForm(varargin{1});
+    end
     return
 end
 preview=isequal(mode,'@preview');
 viaUI=preview || isequal(mode,'@solve');
 if viaUI
     id=varargin{1};v=varargin{2};
-elseif isequal(mode,1) || any(strcmpi(string(mode),["rewrite",modes{1}]))
-    id=1;v=varargin;
-elseif isequal(mode,2) || any(strcmpi(string(mode),["plot",modes{2}]))
-    id=2;v=varargin;
+elseif isnumeric(mode)
+    id=mode;v=varargin;
 else
-    error('Math3Algebra:Task','Choose Rewrite expression or Plot 2D function.')
+    keys={'rewrite','plot','curve','surface','implicit'};
+    id=find(strcmpi(mode,keys)|strcmpi(mode,modes),1);v=varargin;
 end
-if id==2
+if ~isscalar(id) || ~ismember(id,1:numel(modes))
+    error('Math3Algebra:Task','Choose an expression or plotting task from General.')
+elseif id>=3
+    r=geometryReport(id,v,preview);
+elseif id==2
     r=plotReport(v,preview);
 else
     r=calculate(v,algebraForm(),preview);
@@ -854,3 +865,381 @@ end
 if all(~isfinite(y),'all'),title(ax,'Undefined throughout this interval');end
 end
 
+
+function s=geometryForm(id)
+s.lecture='General';s.inputFirst=true;s.plotMode=true;
+param='Parameters (optional)';
+switch id
+    case 3
+        s.labels={'Path [x,y] or [x,y,z]','From t','To t',param};
+        s.hint='Use [cos(t),sin(t)] or [cos(t),sin(t),t]. Reverse the limits to reverse travel. Presets replace all fields.';
+        s.note=['Defaults to 0 through 2*pi. To draw separate pieces enter one vector per line, e.g. [t,t^2], -1 <= t < 1 or [t,t^2] | -1 | 1. ' ...
+            'Also accepts abs(t) <= 1. Pieces use their own limits. Set constants like a=2.'];
+        s.presets={'2D ellipse','3D helix','2D path in pieces'};
+        s.examples={{'[2*cos(t),sin(t)]','0','2*pi',''},...
+            {'[a*cos(t),a*sin(t),t/3]','0','4*pi','a=2'},...
+            {sprintf('[t,t^2], -2 <= t < 0\n[t,t], 0 <= t <= 2'),'','',''}};
+        s.pairs=2;
+    case 4
+        s.labels={'Height z(x,y) or [x,y,z] in u,v','x or u from','x or u to','y or v from','y or v to',param};
+        s.hint='Enter z=x^2-y^2 or a surface like [cos(u),sin(u),v]. The second pair of limits may use x or u. Presets replace all fields.';
+        s.note=['Blank limits use -3 to 3. Set constants like a=2. For strips, put one piece per line with x or u limits, ' ...
+            'e.g. x+y, -1 <= x < 1 or x+y | -1 | 1. Also accepts abs(x) <= 1. Leave the first pair of limits blank.'];
+        s.presets={'Height over a region','Saddle','Parametric cylinder','Parametric sphere'};
+        s.examples={{'z=x+y','0','1','x^2','x',''},{'x^2-y^2','-2','2','-2','2',''},...
+            {'[a*cos(u),a*sin(u),v]','0','2*pi','0','3','a=2'},...
+            {'[cos(u)*sin(v),sin(u)*sin(v),cos(v)]','0','2*pi','0','pi',''}};
+        s.pairs=[2 4];
+    case 5
+        s.labels={'Equation in x,y or x,y,z','x from','x to','y from','y to','z from (3D)','z to (3D)',param};
+        s.hint='Use x^2+y^2=4 or x^2+y^2+z^2=4. Include z or set z limits for a 3D surface. Presets replace all fields.';
+        s.note=['A formula alone means it equals zero. Blank limits use -3 to 3. Set constants like a=2. ' ...
+            'Use continuous equations that change sign across the curve or surface. Fine details may be missed.'];
+        s.presets={'2D ellipse','3D ellipsoid','3D vertical plane'};
+        s.examples={{'x^2+4*y^2=4','-3','3','-2','2','','',''},...
+            {'x^2+2*y^2+3*z^2=a^2','-3','3','-3','3','-3','3','a=2'},...
+            {'x+y=1','-2','2','-2','2','-1','1',''}};
+        s.pairs=[2 4 6];
+    otherwise
+        error('Math3Algebra:Task','Choose a graph from General.')
+end
+s.heights=[65 repmat(32,1,numel(s.labels)-1)];
+s.choices=cell(size(s.labels));s.demo=s.examples{1};
+end
+
+function r=geometryReport(id,v,preview)
+s=geometryForm(id);n=numel(s.labels);
+if isempty(v) || numel(v)>n,error('Math3Algebra:Plot','Give the expression, then the limits shown in General.');end
+v(end+1:n)={''};
+for i=1:n,v{i}=strtrim(char(string(v{i})));end
+raw=replace(v{1},{'π','−','≤','≥'},{'pi','-','<=','>='});
+if isempty(raw)||numel(raw)>4000,error('Math3Algebra:Plot','Enter a mathematical expression up to 4000 characters.');end
+[keys,values]=plotParameters(v{end});
+r.status='Preview';r.plot=[];r.startGraph=false;r.answer={};r.working={};r.checks={};
+r.graphs={};r.preview={'#What MATLAB read'};r.reuse=cell(0,2);r.result=[];
+piece=contains(raw,{'<','>','|'});
+if id==3
+    coords='t';
+elseif id==4
+    if contains(raw,'['),coords='uv';else,coords='xy';end
+else
+    coords='xy';
+    if ~isempty(v{6}) || ~isempty(v{7}) || ~isempty(regexp(raw,'\<z\>','once')),coords='xyz';end
+end
+letters=arrayfun(@(x)x,coords,'UniformOutput',false);
+if any(ismember(keys,letters)),error('Math3Algebra:Parameters','Use the limit boxes to set the plotted coordinates.');end
+q=sym(zeros(1,numel(coords)));for i=1:numel(q),q(i)=sym(coords(i));end
+old=assumptions(q);guard=onCleanup(@()restoreNames(q,old));
+for i=1:numel(q),assume(q(i),'real');end
+if piece
+    if id==5,error('Math3Algebra:Plot','Use one continuous equation. Inequalities describe regions, not level sets.');end
+    if ~isempty(v{2}) || ~isempty(v{3}),error('Math3Algebra:Range','The pieces specify their own limits. Clear the first pair of limits.');end
+    [rows,intervals,defs]=geometryPieces(raw,coords(1),keys,values);
+else
+    rows={raw};intervals={};defs=[];
+end
+if id==3
+    defaults={'0','2*pi'};dim=[];
+else
+    defaults=repmat({'-3','3'},1,numel(coords));dim=3;
+    if id==5,dim=numel(coords);end
+end
+for j=1:numel(defaults)
+    if isempty(v{j+1}),v{j+1}=defaults{j};end
+end
+for j=1:numel(keys),r.preview{end+1}=[tex(sym(keys{j})) '=' tex(values{j})];end
+g.id=id;g.parts=cell(1,numel(rows));g.title='';
+for k=1:numel(rows)
+    row=rows{k};
+    if id==5
+        % Keep x=y^2 as an equation, even when the LHS looks like a label.
+        [sides,~]=splitInput(regexprep(row,'^([^=]+?)(==?)','($1)$2'));
+        if numel(sides)==2,row=[sides{1} '=' sides{2}];end
+    elseif id==4 && ~contains(row,'[') && ~isempty(regexp(row,'^\s*[xy]\s*=','once'))
+        error('Math3Algebra:Surface','Use z=f(x,y) for height. For an equation in other coordinates use Plot implicit 2D / 3D.');
+    end
+    p=calculate({row},algebraForm(),true);
+    if id==5 && any(~cellfun(@isscalar,p.input)),error('Math3Algebra:Implicit','Use one scalar equation.');end
+    e=p.input{1};
+    if numel(p.input)>1
+        if id~=5,error('Math3Algebra:Plot','Use a formula or vector. For an equation choose Plot implicit 2D / 3D.');end
+        e=e-p.input{2};
+    end
+    if id==3 && isempty(dim),dim=numel(e);end
+    if id==3 && (~isvector(e)||~ismember(dim,[2 3])||numel(e)~=dim)
+        error('Math3Algebra:Curve','Enter [x(t),y(t)] or [x(t),y(t),z(t)] using t. Match dimensions on all pieces.')
+    elseif id==4 && ((coords(1)=='x' && ~isscalar(e)) || (coords(1)=='u' && (~isvector(e)||numel(e)~=3)))
+        error('Math3Algebra:Surface','Use one height in x,y or three coordinates in u,v.');
+    end
+    if piece,r.preview{end+1}=intervals{k};end
+    r.preview=[r.preview p.preview(2:end)];
+    e=geometryValue(e,q,keys,values);
+    if ~piece
+        label='Expression';
+        if id==3,label='Path';elseif id==4 && isscalar(e),label='Height';elseif id==5,label='Left minus right';end
+        r.reuse={label,e};
+        if isscalar(e)
+            if id==4,g.title=['z=' tex(e)];else,g.title=[tex(e) '=0'];end
+        else
+            g.title=['\mathbf r(' strjoin(letters,',') ')=(' strjoin(arrayfun(@tex,reshape(e,1,[]),'UniformOutput',false),',') ')'];
+        end
+    end
+    if piece
+        a=defs(k).lo;b=defs(k).hi;closed=[defs(k).lc defs(k).rc];
+    else
+        a=geometryBound(v{2},[],keys,values);b=geometryBound(v{3},[],keys,values);
+        closed=[true true];
+        r.preview{end+1}=geometryInterval(coords(1),a,b);
+    end
+    if ~isfinite(double(b-a)) || double(a)==double(b) || (id~=3 && double(a)>double(b))
+        error('Math3Algebra:Range','Use distinct finite limits and increasing surface ranges.');
+    end
+    g.parts{k}=struct('e',e,'from',double(a),'to',double(b),'closed',closed);
+end
+g.dim=dim;g.bounds=cell(1,numel(q)-1);
+for j=2:numel(q)
+    other=[];if id==4,other=q(1);end
+    a=geometryBound(v{2*j},other,keys,values);b=geometryBound(v{2*j+1},other,keys,values);
+    if isempty(symvar([a b])) && (~isfinite(double(b-a))||double(b-a)<=0)
+        error('Math3Algebra:Range','Each upper limit must exceed the lower limit.')
+    end
+    g.bounds{j-1}=[a b];r.preview{end+1}=geometryInterval(coords(j),a,b);
+end
+r.preview{end+1}='!Real Cartesian coordinates. Keep the original domain. A sampled plot may miss small features, holes or poles.';
+if preview,return;end
+for k=1:numel(g.parts)
+    h=g.parts{k};
+    switch id
+        case 3,h=curveGrid(h,q);
+        case 4,h=surfaceGrid(h,q,g.bounds{1});
+        case 5,h=implicitGrid(h,q,g.bounds);
+    end
+    g.parts{k}=h;
+end
+r.result=g;r.startGraph=true;
+switch id
+    case 3
+        r.graphs={sprintf('%dD curve',dim)};
+        r.answer={'!Orange arrows show travel. A hollow endpoint is excluded. Pieces are drawn separately.'};
+    case 4
+        r.graphs={'3D surface'};
+        r.answer={'!The surface uses the selected limits. Points without real, finite coordinates are omitted.'};
+    case 5
+        r.graphs={sprintf('%dD zero set',dim)};
+        r.answer={'!The graph uses a sampled zero contour of the difference between the two sides. Check the original equation and any exclusions.'};
+end
+r.status=r.graphs{1};r.plot=@(ax,~,scale)drawGeometry(ax,scale,g);
+end
+
+function [rows,intervals,defs]=geometryPieces(raw,axisName,keys,values)
+% Isolate the last condition outside both vectors and function arguments.
+% Let the original piece parser handle open/closed intervals and overlaps.
+rows=regexp(raw,'[\r\n]+','split');bounds=cell(size(rows));
+for j=1:numel(rows)
+    row=rows{j};
+    depth=cumsum((row=='(')+(row=='[')-(row==')')-(row==']'));
+    cut=find(depth==0 & ismember(row,',|'),1);
+    if isempty(cut),error('Math3Algebra:Pieces','Write one piece and its interval on each line.');end
+    rows{j}=strtrim(row(1:cut-1));interval=row(cut:end);
+    for m=1:numel(keys)
+        interval=regexprep(interval,['\<' keys{m} '\>'],['(' char(values{m}) ')']);
+    end
+    bounds{j}=['0' interval];
+end
+[~,intervals,defs]=pieceRows(strjoin(bounds,newline),axisName);
+for j=1:numel(defs)
+    ends=[defs(j).lo defs(j).hi];
+    if defs(j).other || ~isempty(symvar(ends)) || ~all(isfinite(double(ends))) || double(ends(1))>=double(ends(2))
+        error('Math3Algebra:Pieces','Give each piece a finite interval, with the smaller value first.');
+    end
+end
+end
+
+function e=geometryValue(e,q,keys,values)
+if ~isempty(keys),e=subs(e,cellfun(@sym,keys,'UniformOutput',false),values);end
+for k=1:numel(e)
+    if ~isempty(findSymType(e(k),'dirac')),error('Math3Algebra:Impulse','A Dirac impulse has no finite graph height.');end
+end
+free=arrayfun(@char,symvar(e),'UniformOutput',false);
+allowed=arrayfun(@char,q,'UniformOutput',false);
+extra=setdiff(free,allowed);
+if ~isempty(extra)
+    name=extra{1};
+    if ~isempty(regexp(name,'^[xyztuv]{2,}$','once'))
+        error('Math3Algebra:Product','%s is one variable. For a product write %s.',name,strjoin(cellstr(name.'), '*'));
+    end
+    error('Math3Algebra:Plot','Set extra constants under Parameters, for example a=2. Check %s and use sin(x) for functions.',strjoin(extra,', '));
+end
+end
+
+function a=geometryBound(raw,q,keys,values)
+[parts,label]=splitInput(raw);
+if numel(parts)~=1 || ~isempty(label),error('Math3Algebra:Range','Write a limit such as -2*pi or x^2, without a label.');end
+txt=readExpression(parts{1});a=geometryValue(str2sym(txt),q,keys,values);
+if ~isscalar(a)|| (isempty(symvar(a)) && (~isfinite(double(a)) || ~isreal(double(a))))
+    error('Math3Algebra:Range','Use one finite real limit per box.')
+end
+end
+
+function s=geometryInterval(letter,a,b)
+if isempty(symvar([a b])) && double(a)>double(b)
+    s=[letter '=' tex(a) '\ \to\ ' tex(b)];
+else
+    s=[tex(a) '\leq ' letter '\leq ' tex(b)];
+end
+end
+
+function y=geometrySamples(e,q,varargin)
+if isempty(symvar(e))
+    y=double(e);
+else
+    fun=matlabFunction(e,'Vars',q);y=double(fun(varargin{:}));
+end
+if isscalar(y),y=repmat(y,size(varargin{1}));end
+if ~isequal(size(y),size(varargin{1}))
+    error('Math3Algebra:Plot','The expression must give one value at each sampled point.')
+end
+y(~isfinite(y)|imag(y)~=0)=NaN;y=real(y);
+end
+
+function h=curveGrid(h,q)
+% Keep each directed interval separate, including any gaps.
+t=linspace(h.from,h.to,1201).';p=zeros(numel(t),numel(h.e));
+for k=1:size(p,2),p(:,k)=geometrySamples(h.e(k),q,t);end
+ok=all(isfinite(p),2);
+p(~ok,:)=NaN;
+steps=vecnorm(diff(p),2,2);
+% Prevent a spurious straight chord across an isolated pole or a step.
+adj=max([0;steps(1:end-1)],[steps(2:end);0]);
+crosses=any(p(1:end-1,:).*p(2:end,:)<0,2);
+cut=steps>15*adj | (crosses & steps>1.6*adj);
+if ~any(isfinite(steps)&~cut)
+    error('Math3Algebra:Range','No real curve in that interval. Check the domain and limits.');
+end
+ix=(1:numel(t)).'+[0;cumsum(cut)];h.points=nan(ix(end),size(p,2));
+h.points(ix,:)=p;
+end
+
+function h=surfaceGrid(h,q,bounds)
+x=linspace(h.from,h.to,141);
+lo=geometrySamples(bounds(1),q(1),x);hi=geometrySamples(bounds(2),q(1),x);
+% Roundoff at a common endpoint can move a curve by a few ulps.
+tol=64*eps(max(abs([lo hi])));
+if any(~isfinite([lo hi])) || any(hi<lo-tol) || ~any(hi>lo)
+    error('Math3Algebra:Range','Use finite, ordered inner limits across the whole interval. Split where they cross.');
+end
+U=repmat(x,141,1);V=lo+linspace(0,1,141).'*(hi-lo);V([1 end],:)=[lo;hi];
+if isscalar(h.e)
+    h.X=U;h.Y=V;h.Z=geometrySamples(h.e,q,U,V);
+else
+    h.X=geometrySamples(h.e(1),q,U,V);
+    h.Y=geometrySamples(h.e(2),q,U,V);
+    h.Z=geometrySamples(h.e(3),q,U,V);
+end
+ok=isfinite(h.X)&isfinite(h.Y)&isfinite(h.Z);
+if ~any(ok(1:end-1,1:end-1)&ok(1:end-1,2:end)&ok(2:end,1:end-1)&ok(2:end,2:end),'all')
+    error('Math3Algebra:Range','No real surface patch in this range. Check all coordinates and limits.');
+end
+h.X(~ok)=NaN;h.Y(~ok)=NaN;h.Z(~ok)=NaN;
+end
+
+function h=implicitGrid(h,q,bounds)
+% Sample the numerator to avoid drawing a zero crossing at a denominator
+% sign flip. Remove cells touching sampled undefined points as well.
+range=[[h.from h.to];double(vertcat(bounds{:}))];h.range=range;
+n=301;if numel(q)==3,n=77;end
+axesVals=cell(1,numel(q));grid=axesVals;
+for k=1:numel(q),axesVals{k}=linspace(range(k,1),range(k,2),n);end
+[grid{:}]=meshgrid(axesVals{:});
+[top,bot]=numden(h.e);
+F=geometrySamples(top,q,grid{:});G=geometrySamples(bot,q,grid{:});
+F(~isfinite(G)|G==0)=NaN;
+valid=F(isfinite(F));
+if ~isempty(valid) && min(valid)==0 && max(valid)==0
+    error('Math3Algebra:Identity','Every sampled point satisfies this equation. Give an equation defining a curve or surface.');
+end
+if isempty(valid) || min(valid)>0 || max(valid)<0
+    error('Math3Algebra:Range','No zero crossing found. Check the equation and ranges. Try removing a repeated power.');
+end
+if numel(q)==2
+    C=contourc(axesVals{1},axesVals{2},F,[0 0]);
+    % Store separate branches. Do not join the end of one to the next.
+    k=1;h.points=nan(2,size(C,2));
+    while k<=size(C,2)
+        stop=k+C(2,k);
+        h.points(:,k+1:stop)=C(:,k+1:stop);k=stop+1;
+    end
+    missing=isempty(C);
+else
+    h.mesh=isosurface(grid{:},F,0);
+    missing=isempty(h.mesh.faces);
+end
+if missing,error('Math3Algebra:Range','No curve or surface resolved. Try a tighter range with values on both sides.');end
+end
+
+function drawGeometry(ax,scale,g)
+ink=[.10 .18 .27];teal=[0 .39 .38];orange=[.82 .28 .04];
+cla(ax,'reset');hold(ax,'on');grid(ax,'on');
+set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'GridColor',ink,...
+    'FontUnits','pixels','FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+if g.id==3
+    for j=1:numel(g.parts)
+        h=g.parts{j};P=h.points;args=num2cell(P,1);
+        draw=@plot;if g.dim==3,draw=@plot3;end
+        draw(ax,args{:},'Color',teal,'LineWidth',2);
+        for k=1:2
+            idx=1;if k==2,idx=size(P,1);end
+            if any(~isfinite(P(idx,:))),continue;end
+            pos=num2cell(P(idx,:));face='white';if h.closed(k),face=ink;end
+            draw(ax,pos{:},'o','MarkerSize',6,'MarkerEdgeColor',ink,'MarkerFaceColor',face);
+        end
+        % A short arrow on one uninterrupted section of each curve.
+        step=vecnorm(diff(P),2,2);
+        walk=find(isfinite(step)&step>0);
+        if isempty(walk),continue;end
+        i=walk(ceil(.39*numel(walk)));j2=min(i+36,size(P,1));
+        if any(~isfinite(step(i:j2-1))),j2=i+1;end
+        a=num2cell(P(i,:));b=num2cell(P(j2,:)-P(i,:));
+        opts={'Color',orange,'LineWidth',2.4,'MaxHeadSize',1.8};
+        if g.dim==3,quiver3(ax,a{:},b{:},0,opts{:});else,quiver(ax,a{:},b{:},0,opts{:});end
+    end
+    axis(ax,'padded');daspect(ax,[1 1 1]);fallback='Parametric curve with travel direction';
+elseif g.id==4
+    for j=1:numel(g.parts)
+        h=g.parts{j};
+        surf(ax,h.X,h.Y,h.Z,'EdgeColor','none','FaceColor','interp','FaceAlpha',.95);
+        k=1:10:size(h.X,1);tone=[.24 .41 .49];
+        plot3(ax,h.X(:,k),h.Y(:,k),h.Z(:,k),'Color',tone,'LineWidth',.45);
+        plot3(ax,h.X(k,:).',h.Y(k,:).',h.Z(k,:).','Color',tone,'LineWidth',.45);
+    end
+    colormap(ax,parula(128));axis(ax,'padded');fallback='Surface in Cartesian coordinates';
+    if numel(h.e)==3,daspect(ax,[1 1 1]);end
+else
+    h=g.parts{1};
+    if g.dim==2
+        plot(ax,h.points(1,:),h.points(2,:),'Color',teal,'LineWidth',2);
+    else
+        patch(ax,'Faces',h.mesh.faces,'Vertices',h.mesh.vertices,'FaceColor',[.13 .66 .61],...
+            'EdgeColor','none','FaceAlpha',.9,'FaceLighting','gouraud');
+    end
+    ranges=h.range+.05*diff(h.range,1,2)*[-1 1];
+    xlim(ax,ranges(1,:));ylim(ax,ranges(2,:));if g.dim==3,zlim(ax,ranges(3,:));end
+    daspect(ax,[1 1 1]);fallback='Implicit equation';
+end
+xlabel(ax,'x');ylabel(ax,'y');
+if g.dim==3
+    view(ax,-37,27);zlabel(ax,'z');
+    if g.id==5,camlight(ax,'headlight');end
+end
+if isempty(g.title) || numel(g.title)>100 || contains(g.title,'\begin')
+    title(ax,fallback,'Color',ink,'Interpreter','none');
+else
+    header=title(ax,['$' g.title '$'],'Color',ink,'Interpreter','latex','FontWeight','normal',...
+        'FontUnits','pixels','FontSize',round(16*scale));
+    header.Units='pixels';
+    if header.Extent(3)>max(200,ax.OuterPosition(3)-30)
+        title(ax,fallback,'Color',ink,'Interpreter','none');
+    end
+end
+hold(ax,'off')
+end

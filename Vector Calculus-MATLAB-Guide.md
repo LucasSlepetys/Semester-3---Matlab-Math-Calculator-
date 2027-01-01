@@ -230,6 +230,34 @@ Enter $\mathbf E$ and $\mathbf H$ as three components each in $x,y,z,t$. Use a s
 > - [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=18|Worked circle · p. 18]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=21|Example 3 · p. 21]] repeats on [[VC6 - Practice.pdf#page=2|Practice p. 2]]. Practice p. 3 is assignment material.
 > - [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=27|Example 4 · p. 27]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=30|Example 5 · p. 30]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=33|Example 6 · p. 33]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=36|Interpretation · p. 36]] · [[VC6 - Double and Triple Integrals and Green's Theorem (corrected).pdf#page=39|Extra · Example 7 · p. 39]]
 
+## VC7 · Flux, Gauss and Stokes
+
+| Topic → task | Enter | Result and limit |
+| --- | --- | --- |
+| Fields and derivatives → **Surface integral** | 1, scalar or [P,Q,R], surface, bounds and normal | Area, weighted area or signed flux. One regular graph or parametrized patch at a time. |
+| Fields and derivatives → **Gauss' theorem** | [P,Q,R], box limits and normals | Compares face flux with integrated divergence, with the selected sign. Closed rectangular boxes only. |
+| Fields and derivatives → **Stokes' theorem** | [P,Q,R], box limits, missing face and normals | Compares rim circulation with curl flux through the remaining faces. One open face of a rectangular box. |
+
+> [!tip]- Orientation, checks and other shapes
+> - For a graph solved for $x$, $y$ or $z$, **Positive** points toward increasing values of that coordinate. For a map in $u,v$, it means $\mathbf r_u\times\mathbf r_v$. Enter the outer bound first. Reordering bounds never changes the normal. A scalar uses the magnitude of the cross product.
+> - For pieces of a field on a graph, use one row per formula such as `x+y, -1 <= x < 0` then `y, 0 <= x <= 2`. Also accepted are `y | 0 | 2` and `y, abs(x) <= 1`. Use numerical breakpoints and limits on the split coordinate. The theorem checks require one smooth field.
+> - Blue arrows show normals. On an open box, follow the orange rim in **Graphs**. Reverse the normals and the rim reverses too. Check the original field for singularities. **Check domain** means smoothness still needs verification, even if a factor cancelled.
+> - For other shapes use **Divergence and curl** then copy the divergence to **Triple integral** or the curl to **Surface integral**. Check separately with the original field on the surface patches or in **Line integrals** along the oriented rim. Sum pieces once. For Maxwell, hold time fixed during spatial integration.
+
+> [!example]- Optional presets · each selection replaces all inputs
+> - **Flux through a graph** · `[x,2*y,z]` · `z=2+x-y` · `0 <= x <= 2, 0 <= y <= x` · Positive
+> - **Area of a patch** · `1` · `[u,v,u+2*v]` · `0 <= u <= 2, 0 <= v <= 3`
+> - **Flux on a cylinder** · `[x,y,0]` · `[2*cos(u),2*sin(u),v]` · `0 <= u <= 2*pi, 0 <= v <= 3` · Positive
+> - **Gauss - closed box** · `[x^2,y*z,z]` · `0 <= x <= 2, -1 <= y <= 2, 1 <= z <= 3` · Outward
+> - **Gauss - inward flux** · `[x+y,y,z^2]` · `abs(x) <= 1, 0 <= y <= 3, 0 <= z <= 2` · Inward
+> - **Stokes - open top** · `[-y,x,z*x]` · `0 <= x <= 2, -1 <= y <= 2, 1 <= z <= 3` · z max · Outward
+> - **Stokes - open side** · `[z,x,y]` · `0 <= x <= 3, 0 <= y <= 2, abs(z) <= 1` · x min · Inward
+
+> [!note]- VC7 lecture and practice pages · check after attempting
+> - [[VC7 - Divergence Theorem and Stokes' Theorem.pdf#page=10|Gauss · Example 1, p. 10]] repeats on [[VC7 - Practice.pdf#page=1|Practice p. 1]].
+> - [[VC7 - Divergence Theorem and Stokes' Theorem.pdf#page=15|Stokes · Example 1, p. 15]] repeats on [[VC7 - Practice.pdf#page=2|Practice p. 2]].
+> - [[VC7 - Divergence Theorem and Stokes' Theorem.pdf#page=21|Maxwell, p. 21]] · [[VC7 - Divergence Theorem and Stokes' Theorem.pdf#page=22|Physical interpretation, p. 22]] · [[Table of Formulas_Math3 2026.pdf#page=19|Theorems, p. 19]] · [[Table of Formulas_Math3 2026.pdf#page=20|Maxwell, p. 20]]
+
 > [!example]- Lecture slides · VC1–VC7
 > - [[VC1 - Fields, Partial Derivatives and Gradients.pdf|VC1 · Fields, Partial Derivatives and Gradients]]
 > - [[VC2 - Divergence and Curl.pdf|VC2 · Divergence and Curl]]
