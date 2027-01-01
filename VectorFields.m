@@ -58,7 +58,7 @@ switch id
         s.labels={field,pt,box,'Your value at P (optional)',dim};s.pairs=2;
         s.heights=[62 35 35 40 33];s.choices={[],[],[],[],opts};
         s.operatorTex='\phi(P)\quad\mathrm{or}\quad\mathbf F(P)';
-        s.hint='Evaluate at P or leave P blank for the whole field. Graphs show contours or arrows.';
+        s.hint='A scalar assigns a number, a vector assigns an arrow. Enter P or leave it blank for the whole field.';
         s.presets={'Point value - scalar','Vector and length - 2D','Vector and length - 3D'};
         s.examples={{'x^2-2*y','[2,-1]','3','','Auto'},...
             {'[-2*y,x]','[1,2]','4','','Auto'},{'[y-z,z-x,x-y]','[1,0,2]','3','','Auto'}};
@@ -66,7 +66,7 @@ switch id
         s.labels={scalar,'Level c (optional)',box,dim};s.pairs=2;
         s.heights=[64 35 35 33];s.choices={[],[],[],opts};
         s.operatorTex='\phi(x,y)=c\quad\mathrm{or}\quad\phi(x,y,z)=c';
-        s.hint='Fix c for one level or leave it blank for the family. 3D plots show a labelled slice.';
+        s.hint='A level set joins points with the same value c. Contours in 2D, surfaces in 3D. Blank c gives the family.';
         s.presets={'Level lines - affine','Level curves - shifted circles','Level surfaces - spheres'};
         s.examples={{'2*x-3*y','','4','Auto'},{'(x+1)^2+(y-2)^2','4','5','Auto'},...
             {'x^2+y^2+(z-1)^2','5','4','Auto'}};
@@ -75,7 +75,7 @@ switch id
         s.heights=[58 32 34 34 38 32];s.pairs=3;
         s.choices={[],{choice,'x','y','z','x,x','y,y','z,z','x,y','y,x','x,z','z,x','y,z','z,y'},[],[],[],opts};
         s.operatorTex='\mathrm{Example}\quad\partial_x\mathbf F=(P_x,Q_x,R_x)';
-        s.hint='Hold other coordinates fixed. For x,y take x first. Select one derivative to check it.';
+        s.hint='Vary one coordinate, holding the others fixed. For x,y take x first. Select one derivative to plot it.';
         s.presets={'Partial derivatives - vector','Mixed partial - scalar','Second partial - at a point'};
         s.examples={{'[x^2*y, y*z^2, x+z]',choice,'','3','','Auto'},...
             {'x*exp(x*y)','x,y','','3','','Auto'},{'[x*y^3,x^2-y]','y,y','[2,1]','3','','Auto'}};
@@ -83,7 +83,7 @@ switch id
         s.labels={scalar,pt,'Direction u','Your gradient or rate (optional)',dim,box};
         s.pairs=[2 5];s.heights=[62 36 36 41 34 34];s.choices={[],[],[],[],opts,[]};
         s.operatorTex='\nabla\phi\ \mathrm{(vector)}\qquad D_{\hat u}\phi\ \mathrm{(rate)}';
-        s.hint='Leave u blank for the gradient and steepest directions. Enter u for the rate per unit length. Check the corresponding result.';
+        s.hint='The gradient (grad) points up the steepest slope. Enter u for the rate along u per unit length, blank for grad.';
         s.presets={'Gradient - at a point','Directional rate - oblique','Gradient - three coordinates'};
         s.examples={{'x^2+3*y^2','[1,-1]','','','Auto','3'},...
             {'sin(x)+x*y','[0,2]','[3,4]','','Auto','3'},...
@@ -92,7 +92,7 @@ switch id
         s.labels={'Vector field F = grad phi','Your potential (optional)',box};
         s.heights=[72 54 34];s.choices={[],[],[]};
         s.operatorTex='\mathbf F=\nabla\phi\quad\longrightarrow\quad\phi+C';
-        s.hint='Recover a scalar potential in 2D or 3D. Verify by differentiating it. Any constant works.';
+        s.hint='Find a scalar potential for a conservative field. Its gradient must give F. Adding a constant leaves F unchanged.';
         s.presets={'Recover potential - 2D','Recover potential - 3D','Compatibility - test a field'};
         s.examples={{'[2*x+y,x+cos(y)]','','3'},{'[y+z,x+2*y,x+3*z^2]','','3'},{'[-2*y,x]','','3'}};
     case 6
@@ -103,7 +103,7 @@ switch id
         s.heights=[47 31 30 34 34 31 31];s.pairs=[4 6];
         s.choices={[],[],given,[],[],[],opts};
         s.operatorTex='\nabla\cdot\mathbf F\ \mathrm{(scalar)}\qquad\nabla\times\mathbf F\ \mathrm{(vector)}';
-        s.hint='Use [P,Q] or [P,Q,R]. Change Given for other inputs. Checks optional. In 2D curl can be scalar.';
+        s.hint='Divergence (div) measures local net outflow. Curl (rot) measures local spin. In 2D use its signed z component.';
         s.presets={'Divergence and curl - 3D','Planar curl - signed','Gradient then divergence','Rotation - axis and curl'};
         s.examples={{'[x*y+z, y^2-z, x*z+y]','[1,-1,2]',given{1},'','','3','Auto'},...
             {'[x^2-2*y, 3*x-y]','',given{1},'','','3','Auto'},...
@@ -117,7 +117,7 @@ switch id
         s.heights=[54 32 34 36 33 33];s.pairs=[3 5];
         s.choices={[],ops,[],[],[],opts};
         s.operatorTex='\Delta\phi=\nabla^2\phi\qquad \Delta\mathbf F=(\Delta P,\Delta Q,\Delta R)';
-        s.hint='Use x^2*y or [x*y,y*z,z*x]. For a general proof of curl(grad) or div(curl), leave the field blank.';
+        s.hint='The scalar Laplacian is div(grad phi). For a proof of curl(grad) or div(curl), leave the field blank.';
         s.presets={'Scalar Laplacian','Harmonic test','Curl of a gradient','Divergence of a curl','Vector identity'};
         s.examples={{'x^3*y-2*y^2',ops{1},'[1,2]','','3','Auto'},...
             {'exp(x)*cos(y)',ops{1},'','','3','Auto'},...
@@ -416,7 +416,8 @@ if ~isempty(mine),r=checkVC(mine,r);end
 if ~isempty(cut) || contains(char(f),{'abs(','sign(','heaviside(','piecewise('})
     r.checks{end+1}='!A formula on the smooth pieces does not establish a derivative at a corner or jump.';
 end
-r=graphsVC(r,f,q,pt,u,k,span,mode);
+regular=ismember(id,[2 3 5]) && isempty(cut) && wholeSpaceVC6(v{1});
+r=graphsVC(r,f,q,pt,u,k,span,mode,regular);
 end
 
 function [x,rows]=optionalVC(raw,label)
@@ -653,6 +654,7 @@ for i=1:numel(jobs)
         end
         z=z1;lhs=['\partial_{' job(j) '}' lhs]; %#ok<AGROW>
     end
+    if ~multi,r.derivativeField=z;r.derivativeLabel=lhs;end
     row=atVC(z,q,p);out(i,:)=row;
     if ~isempty(p)
         r.working{end+1}=[lhs '=' vecVC(z)];
@@ -1002,7 +1004,8 @@ r.answer=[r.answer {['#' r.levelShape],['\mathrm{Centre}\quad ' vecVC(h)],['R=' 
 r.reuse(end+1,:)={'Radius',sqrt(rad2)};
 end
 
-function r=graphsVC(r,f,q,pt,u,k,span,mode)
+function r=graphsVC(r,f,q,pt,u,k,span,mode,regular)
+if nargin<9,regular=false;end
 % Cartesian plots use numerical data only. Keep the symbolic answer intact.
 r.graphs={};r.plot=[];
 if ~all(ismember(symvar(f),q)) || ~isempty(symvar(sym([pt(:);u(:);k(:)])))
@@ -1018,8 +1021,9 @@ try
     if g.scalar
         % Use a plane containing the varying coordinate for z-only fields.
         g.axes=[1,2];
-        if g.d==3 && has(f,q(3))
-            if ~has(f,q(2)),g.axes=[1,3];elseif ~has(f,q(1)),g.axes=[2,3];end
+        varying=ismember(q,symvar(f));
+        if g.d==3 && varying(3)
+            if ~varying(2),g.axes=[1,3];elseif ~varying(1),g.axes=[2,3];end
         end
         a=g.axes(1);b=g.axes(2);
         t=linspace(-g.s,g.s,151);
@@ -1050,13 +1054,73 @@ try
         end
         r.graphs{end+1}=label;
     end
+    if strcmp(mode,'derivative'),g.caption=strrep(r.derivativeLabel,'\mathbf{F}','F');end
+    if g.gradient && g.showPoint && ~isempty(g.u),g.rate=double(r.rate);end
     r.plot=@(ax,index,scale)drawPageVC(ax,index,scale,g);
     r.checks{end+1}='!Graphs sample real values around the point or origin. Check domains and isolated levels algebraically.';
     if g.gradient,r.checks{end+1}='!A nonzero gradient is normal to the level set. In 3D the contour view shows only a slice.';end
 catch
     r.graphs={};r.plot=[];
     r.checks{end+1}='!Plot unavailable for this expression. The symbolic result is independent of the graph.';
+    return
 end
+if regular
+    try
+        r=extraFieldGraphVC(r,g,f,q,pt,span,mode);
+    catch
+        r.checks{end+1}='!Only the input field could be plotted in this window.';
+    end
+end
+end
+
+function r=extraFieldGraphVC(r,g,f,q,pt,span,mode)
+% Keep the input graph when a second quantity cannot be sampled reliably.
+if strcmp(mode,'partial') && isfield(r,'derivativeField')
+    d=graphsVC(r,r.derivativeField,q,pt,[],[],span,'derivative');
+    if isempty(d.plot),return;end
+    first=r.plot;second=d.plot;
+    r.graphs{2}=['Partial in ' strjoin(cellstr(r.orders{1}.'),' then ')];
+    r.plot=@(ax,i,scale)drawSecondVC(ax,i,scale,first,second,1);
+elseif strcmp(mode,'potential') && g.d==2 && isscalar(r.result)
+    t=linspace(-span,span,151);[X,Y]=meshgrid(t);
+    Z=sampleDrawVC(r.result,q,{X,Y});
+    if ~all(isfinite(Z),'all')||min(Z,[],'all')==max(Z,[],'all'),return;end
+    g.X=X;g.Y=Y;g.Z=Z;g.potential=true;
+    r.graphs{1}='Potential contours and field';
+    r.plot=@(ax,i,scale)drawPageVC(ax,i,scale,g);
+elseif strcmp(mode,'levels') && g.d==3 && ~isempty(g.k)
+    t=linspace(-span,span,65);[X,Y,Z]=meshgrid(t);
+    val=sampleDrawVC(f,q,{X,Y,Z});
+    if ~all(isfinite(val),'all')||min(val,[],'all')>=g.k||max(val,[],'all')<=g.k,return;end
+    mesh=isosurface(X,Y,Z,val,g.k);
+    if isempty(mesh.faces),return;end
+    r.graphs={'Level curve in the slice','Level surface in 3D'};
+    r.plot=@(ax,i,scale)drawLevelVC(ax,i,scale,g,mesh);
+end
+end
+
+function drawLevelVC(ax,i,scale,g,mesh)
+if i==1,drawPageVC(ax,1,scale,g);return;end
+cla(ax,'reset');hold(ax,'on');grid(ax,'on');
+ink=[.10 .18 .27];teal=[.20 .68 .62];
+patch(ax,'Faces',mesh.faces,'Vertices',mesh.vertices,'FaceColor',teal,'FaceAlpha',.66,...
+    'EdgeColor','none','FaceLighting','gouraud','Tag','levelSurface');
+% Draw the actual intersection that the first page samples.
+cut=contourc(g.X(1,:),g.Y(:,1).',g.Z,[g.k g.k]);k=1;
+while k<size(cut,2)
+    last=k+cut(2,k);P=zeros(3,last-k);P(g.axes,:)=cut(:,k+1:last);
+    plot3(ax,P(1,:),P(2,:),P(3,:),'Color',[.88 .31 .06],'LineWidth',2,'Tag','levelSlice');
+    k=last+1;
+end
+j=setdiff(1:3,g.axes);
+note=['Orange curve at ' g.names{j} ' = 0'];
+if isempty(cut),note=['No crossing detected at ' g.names{j} ' = 0'];end
+set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
+    'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
+view(ax,37,23);camlight(ax,'headlight');axis(ax,'padded');daspect(ax,[1 1 1]);
+xlabel(ax,'x');ylabel(ax,'y');zlabel(ax,'z');
+title(ax,{['\phi(x,y,z) = ' num2str(g.k,6)],note},'Color',ink,'Interpreter','tex','FontSize',round(14*scale));
+hold(ax,'off');
 end
 
 function z=sampleDrawVC(e,q,points)
@@ -1076,7 +1140,8 @@ cla(ax);hold(ax,'on');grid(ax,'on');
 set(ax,'Color',[1 1 1],'ZColor',ink,'FontUnits','pixels','FontSize',round(13*scale),'XColor',ink,'YColor',ink,'GridAlpha',.15,'Box','on');
 if g.scalar && index==1
     ids=g.axes;a=ids(1);b=ids(2);z=g.Z(isfinite(g.Z));
-    heading='\phi = constant';
+    caption='\phi';if ~g.gradient && isfield(g,'caption'),caption=g.caption;end
+    heading=[caption ' = constant'];
     if g.d==3
         j=setdiff(1:3,ids);
         heading=[heading '   |   slice at ' g.names{j} ' = ' num2str(g.p(j),5)];
@@ -1085,9 +1150,13 @@ if g.scalar && index==1
         heading='No real samples in this window';
     elseif min(z)==max(z)
         heading=strrep(heading,'constant',num2str(z(1),5));heading={heading,'Constant on the sampled domain'};
-        if ~isempty(g.k) && g.k~=z(1),heading='Requested level absent from this sample';end
+        if ~isempty(g.k) && g.k~=z(1),heading{2}='Requested level absent from this sample';end
         plot(ax,g.X(isfinite(g.Z)),g.Y(isfinite(g.Z)),'.','Color',[.83 .92 .91],'MarkerSize',3);
     elseif isempty(g.k)
+        heading=strrep(heading,[caption ' = constant'],['Contours of ' caption]);
+        if g.showPoint && isfinite(g.Z(76,76))
+            heading=[heading '   |   ' caption '(P) = ' num2str(g.Z(76,76),5)];
+        end
         % Round the contour spacing to avoid labels like 2.7272727.
         tick=(max(z)-min(z))/9;
         unit=10^floor(log10(tick));steps=unit*[1 2 2.5 5 10];
@@ -1119,6 +1188,8 @@ else
     ids=1:g.d;singlePoint=g.gradient && g.showPoint;
     if g.d==3
         view(ax,35,24);
+    elseif isfield(g,'potential')
+        contour(ax,g.X,g.Y,g.Z,11,'LineColor',[.44 .60 .74],'LineWidth',1.1,'Tag','potentialContours');
     elseif g.gradient
         % Draw a level through the point to check orthogonality visually.
         z=g.Z(isfinite(g.Z));
@@ -1144,6 +1215,11 @@ else
         end
         if ~isempty(g.u)
             drawArrowsVC(ax,g.pos,num2cell(g.u),.56*g.s/norm(g.u),orange,2.1,'Direction u');
+            if isfinite(g.rate)
+                meaning='No first-order change';
+                if g.rate>0,meaning='Increasing';elseif g.rate<0,meaning='Decreasing';end
+                heading={['Rate along u at P = ' num2str(g.rate,6)],[meaning '   |   arrows scaled']};
+            end
         end
         if (~isempty(peak) && peak>0) || ~isempty(g.u)
             legend(ax,'show','Location','southoutside','Orientation','horizontal','Color','white','TextColor',ink);
@@ -1160,6 +1236,9 @@ else
         else
             stride=.15;if g.d==3,stride=.4;end
             drawArrowsVC(ax,g.pos,g.vec,stride*g.s/peak,teal,1.3,'Field');
+            if isfield(g,'potential')
+                heading={'Contours of \phi  |  C = 0','F = \nabla\phi points uphill, normal to contours'};
+            end
             g.s=g.s*(1+stride);
         end
     end
@@ -1375,13 +1454,13 @@ try
     g.d=numel(q);g.s=double(span);g.p=zeros(1,g.d);g.names={'x','y','z'};
     g.showPoint=~isempty(pt);if g.showPoint,g.p=double(pt(:).');end
     g.isLap=strcmp(r.mode,'laplacian');
-    ids=[1 2];slice='';curlLabel='Curl along z';
+    ids=[1 2];slice='';curlLabel='Planar curl - local rotation about z';
     if g.d==3
         if has(r.divergence,q(3))
             if ~has(r.divergence,q(2)),ids=[1 3];elseif ~has(r.divergence,q(1)),ids=[2 3];end
         end
         j=setdiff(1:3,ids);slice=['   |   ' g.names{j} ' = ' num2str(g.p(j),5)];
-        curlLabel='Curl vectors in 3D';
+        curlLabel='Curl vectors - axis of local rotation';
     end
     t=linspace(-g.s,g.s,151);x=t+g.p(ids(1));y=t+g.p(ids(2));
     pos=cell(1,g.d);[pos{ids(1)},pos{ids(2)}]=meshgrid(x,y);
@@ -1413,7 +1492,7 @@ try
     end
     arrows=r.plot;
     r.plot=@(ax,i,scale)drawOperatorsVC(ax,i,scale,arrows,g,ids,x,y,maps,slice);
-    r.graphs={'Vector field F','Divergence',curlLabel};
+    r.graphs={'Vector field F','Divergence - local net outflow',curlLabel};
     if g.isLap,r.graphs={'Gradient field','Laplacian'};end
     r.checks{end+1}='!Compare the field arrows with the signed colours. Grey marks excluded samples. A zero at one point does not prove a field identity.';
 catch
@@ -1427,7 +1506,8 @@ if i==3 && g.d==3,drawPageVC(ax,1,scale,g);return;end
 ink=[.10 .18 .27];z=maps{i-1};ok=isfinite(z);values=z(ok);
 if i==2
     name='\nabla \cdot F';if g.isLap,name='\nabla^2 \phi';end
-    key='Blue (sink)    |    White (zero)    |    Orange (source)';
+    key='Blue sinks   |   White zero   |   Orange sources';
+    if g.isLap,key='Gradient flow   |   Blue in   |   Orange out';end
 else
     name='(\nabla \times F)_z';key='Blue (clockwise)    |    Orange (counterclockwise)';
 end
@@ -1442,9 +1522,18 @@ else
     clim(ax,[-peak peak]);
     if min(values)==max(values)
         name=[name ' = ' num2str(values(1),6)];
-        key='Constant on the sampled region';
-        if i==3 && values(1)>0,key='Counterclockwise at every sample';end
-        if i==3 && values(1)<0,key='Clockwise at every sample';end
+        if values(1)==0
+            key='Zero net outflow at the samples';
+            if i==3,key='Zero local rotation at the samples';end
+        elseif i==3
+            if values(1)>0,key='Local spin is counterclockwise';else,key='Local spin is clockwise';end
+        elseif values(1)>0
+            key='Positive net outflow per unit area';
+            if g.d==3,key='Positive net outflow per unit volume';end
+        else
+            key='Net inflow per unit area';
+            if g.d==3,key='Net inflow per unit volume';end
+        end
     else
         cb=colorbar(ax);cb.Color=ink;
         if min(values)<0 && max(values)>0
@@ -1715,7 +1804,7 @@ s.labels={'Electric field E','Magnetic field H','Permittivity','Permeability',..
     'Charge density rho (optional)','Current density J (optional)'};
 s.pairs=3;s.heights=[46 46 32 32 32 42];s.choices=cell(1,6);
 s.operatorTex='\mathbf D=\epsilon\mathbf E,\quad\mathbf B=\mu\mathbf H';
-s.hint='Use [Fx,Fy,Fz] with x,y,z and time t. Blank sources are inferred. Presets replace all inputs.';
+s.hint='Maxwell in differential form. Use [Fx,Fy,Fz] in x,y,z,t. Blank sources are inferred. VC7 uses integral forms. Presets replace all inputs.';
 s.note=['Positive constants only. Blanks use symbolic epsilon0 and mu0. To test zero sources, enter 0 and [0,0,0]. ' ...
     'Use one smooth region at a time.'];
 s.presets={'Gauss - infer sources','Wave - check free space','Faraday - changing flux'};
@@ -1827,8 +1916,9 @@ s.lecture='VC4';
 s.labels={'Field f or [P,Q] or [P,Q,R]','Path C in travel order','Differential','From','To','Your integral (optional)'};
 s.pairs=4;s.heights=[42 53 32 32 32 32];
 s.operatorTex='ds=\Vert\mathbf r^{\prime}\Vert\,|dt| \qquad d\mathbf r=\mathbf r^{\prime}dt';
-s.hint='Use x limits for y=x^2 or t limits for [t,t^2]. For [1,0] -> [2,3] leave limits blank. Presets replace all inputs.';
-s.note=['For work choose F dot dr and enter [P,Q] for P dx + Q dy. Use 1 with ds for length. ' ...
+s.hint='ds measures length. F dot dr gives work, or circulation on a loop. Use x or t limits, blank for vertices. Presets replace all inputs.';
+s.note=['Use x limits for y=x^2 or t limits for [t,t^2]. For [1,0] -> [2,3] leave limits blank. ' ...
+    'Use [P,Q] for P dx + Q dy or 1 with ds for length. ' ...
     'Pieces, one per line. Field x+y, -1 <= x < 2 or x+y | -1 | 2. Path [t,t], abs(t) <= 1 includes its limits.'];
 s.choices={[],[],{'ds','dx','dy','dz','F dot dr','f dr','F cross dr'},[],[],[]};
 s.presets={'Arc length - helix','Scalar field - dy','Work - straight legs','Circulation - closed curve','Scalar field - ds'};
@@ -1906,7 +1996,7 @@ for k=1:count
         L{end+1}=['\mathbf r(t)=' vecVC(A) '+t' vecVC(delta)]; %#ok<AGROW>
         if d==2 && ~zeroVC(delta)
             if zeroVC(delta(1))
-                L{end+1}=['x=' tx(A(1)) ',\quad dx=0']; %#ok<AGROW>
+                if op~=5,L{end+1}=['x=' tx(A(1)) ',\quad dx=0'];end %#ok<AGROW>
             elseif isAlways(delta(1)~=0,'Unknown','false')
                 slope=simplify(delta(2)/delta(1));
                 L{end+1}=['m=\frac{\Delta y}{\Delta x}=\frac{' tx(delta(2)) '}{' tx(delta(1)) '}=' tx(slope)]; %#ok<AGROW>
@@ -1920,6 +2010,7 @@ for k=1:count
     for j=1:d
         L{end+1}=['\frac{d' coords(j) '}{d' par '}=\frac{d}{d' par '}\left(' tx(path(j)) '\right)=' tx(vel(j))]; %#ok<AGROW>
     end
+    if op==5,L=[L fixedStepsVC(path,p)];end %#ok<AGROW>
     L{end+1}=['d\mathbf r=' vecVC(vel) '\,d' par]; %#ok<AGROW>
     mark='f';if ~isscalar(f),mark='\mathbf F';end
     L=[L {['#Substitute on path ' num2str(k)]} resultVC([mark '(\mathbf r(' par '))'],sub)]; %#ok<AGROW>
@@ -1943,10 +2034,8 @@ for k=1:count
             j=op-1;g=simplify(sub*vel(j));
             L{end+1}=['f\,d' coords(j) '=' lineProductVC(sub,vel(j)) '\,d' par]; %#ok<AGROW>
         case 5
-            parts=cell(1,d);
-            for j=1:d,parts{j}=lineProductVC(sub(j),vel(j));end
             g=simplify(sum(sub.*vel));
-            L{end+1}=['\mathbf F\cdot\mathbf r^{\prime}=' strjoin(parts,'+')]; %#ok<AGROW>
+            L{end+1}=['\mathbf F\cdot\mathbf r^{\prime}=' workProductsVC(sub,vel)]; %#ok<AGROW>
         case 6
             g=simplify(sub*vel);
             L{end+1}=['f\mathbf r^{\prime}=\left(' tx(sub) '\right)' vecVC(vel)]; %#ok<AGROW>
@@ -1991,6 +2080,25 @@ elseif ~isempty(mine)
     r=checkVC(mine,r);
 end
 r=lineGraphsVC(r,legs,p);
+end
+
+function rows=fixedStepsVC(path,p)
+% A coordinate is fixed only if it is independent of the path parameter.
+xyz='xyz';fixed=cell(1,numel(path));
+for j=1:numel(path)
+    if ~ismember(p,symvar(path(j)))
+        fixed{j}=[xyz(j) '=' tx(path(j)) '\ \Rightarrow\ d' xyz(j) '=0'];
+    end
+end
+fixed=fixed(~cellfun('isempty',fixed));
+rows={};
+if ~isempty(fixed),rows={strjoin(fixed,',\\qquad ')};end
+end
+
+function txt=workProductsVC(field,velocity)
+parts=cell(1,numel(field));
+for j=1:numel(field),parts{j}=lineProductVC(field(j),velocity(j));end
+txt=strjoin(parts,'+');
 end
 
 function txt=lineProductVC(a,b)
@@ -2062,31 +2170,40 @@ for j=1:numel(g)
     u=g(j);prefix='';
     if numel(g)>1,prefix=['I_{' num2str(k) ',' num2str(j) '}='];end
     L{end+1}=[prefix '\int_{' tx(a) '}^{' tx(b) '}\left(' tx(u) '\right)\,d' par]; %#ok<AGROW>
-    val=simplify(int(u,p,a,b));
-    if contains(char(val),{'NaN','Inf','undefined','infinity'}) || ...
-            (isempty(symvar(val)) && ~contains(char(val),'int(') && ~realFiniteVC(val))
-        error('VC:Integral','No real finite value on leg %d. Check the original domain and the limits.',k);
-    end
+    val=pathValueVC(u,p,a,b,k);
     v(j)=val;
-    % Only show endpoint subtraction when it reproduces the definite value.
-    matched=false;
-    if ~contains(char(u),{'piecewise(','sign(','floor(','ceil('})
-        try
-            H=int(u,p);
-            if ~contains(char(H),'int(')
-                hi=atVC(H,p,b);lo=atVC(H,p,a);
-                matched=zeroVC(simplify(hi-lo-val));
-            end
-        catch
-            matched=false;
-        end
-    end
+    [matched,H,hi,lo]=primitiveVC(u,p,a,b,val);
     if matched
         L{end+1}=['=\left[' tx(H) '\right]_{' tx(a) '}^{' tx(b) '}']; %#ok<AGROW>
         L{end+1}=['=\left(' tx(hi) '\right)-\left(' tx(lo) '\right)=' tx(val)]; %#ok<AGROW>
     else
         L{end+1}='!Evaluated as a definite integral. Split at any changes of formula before using antiderivatives by hand.'; %#ok<AGROW>
         L{end+1}=['=' tx(val)]; %#ok<AGROW>
+    end
+end
+end
+
+function val=pathValueVC(u,p,a,b,k)
+val=simplify(int(u,p,a,b));
+if contains(char(val),{'NaN','Inf','undefined','infinity'}) || ...
+        (isempty(symvar(val)) && ~contains(char(val),'int(') && ~realFiniteVC(val))
+    error('VC:Integral','No real finite value on leg %d. Check the original domain and the limits.',k);
+end
+end
+
+function [matched,H,hi,lo]=primitiveVC(u,p,a,b,val)
+H=[];hi=[];lo=[];
+% Only show endpoint subtraction when it reproduces the definite value.
+matched=false;
+if ~contains(char(u),{'piecewise(','sign(','floor(','ceil('})
+    try
+        H=int(u,p);
+        if ~contains(char(H),'int(')
+            hi=atVC(H,p,b);lo=atVC(H,p,a);
+            matched=zeroVC(simplify(hi-lo-val));
+        end
+    catch
+        matched=false;
     end
 end
 end
@@ -2565,9 +2682,8 @@ s.labels={'Field F, differential form or potential phi','Start A','End B','Your 
 s.heights=[63 35 35 33 32];s.pairs=2;
 s.choices={[],[],[],[],{'Automatic','Verified on path'}};
 s.operatorTex='\mathbf F=\nabla\phi\quad\Rightarrow\quad W=\phi(B)-\phi(A)';
-s.hint=['Work by endpoints. Enter [P,Q], [P,Q,R], P*dx+Q*dy or a scalar phi. ' ...
-    'For direct integration use Line integrals. Presets replace all inputs.'];
-s.note='Use [x,y] or [x,y,z] for both points. Set B = A for a loop. Choose Verified on path only after checking one smooth potential on the entire route.';
+s.hint='Gradient theorem (fundamental theorem for line integrals). For F = grad phi, work is phi(B) - phi(A). Presets replace all inputs.';
+s.note='Enter [P,Q], [P,Q,R], P*dx+Q*dy or a scalar phi. For a given path use Line integrals. Use [x,y] or [x,y,z] for both points. Set B = A for a loop. Choose Verified on path only after checking one smooth potential on the entire route.';
 s.presets={'Recover phi and find work','Given potential - 3D','Work - differential form','Closed loop - potential','Test path independence'};
 s.examples={{'[2*x+3*y,3*x+4*y]','[-1,1]','[2,3]','','Automatic'},...
     {'x*z+sin(y)+z^2','[0,pi/2,1]','[2,0,-1]','','Automatic'},...
@@ -2884,7 +3000,7 @@ s.lecture='VC6';s.pairs=3;
 s.labels={'Integrand f(x,y)','Region or polygon vertices','Order (inner first)','Your result (opt.)','Calculate'};
 s.heights=[52 82 35 35 32];
 s.choices={[],[],{'dy dx','dx dy'},[],{'Integral','Mass and centre'}};
-s.hint='Use 1 for area or a function for the integral. Enter bounds or join vertices with ->. Presets replace all inputs.';
+s.hint='Use 1 for area, height for signed volume or density for mass. Enter bounds or polygon vertices. Presets replace all inputs.';
 s.note=['Bounds e.g. 0 <= x <= 2, x <= y <= 3. Give each new region on a new line. ' ...
     'Or [0,0] -> [2,0] -> [1,2]. Change order to re-slice vertices.'];
 pieces=' Field pieces, one per line e.g. x+y, -1 <= x < 2 or x+y | -1 | 2 (x). Also abs(x) <= 1.';
@@ -2901,8 +3017,7 @@ switch id
         s.labels{1}='Integrand f(x,y,z)';s.labels{2}='Solid bounds';
         s.choices{3}={'dz dy dx','dz dx dy','dy dz dx','dy dx dz','dx dz dy','dx dy dz'};
         s.operatorTex='\int\!\!\int\!\!\int_V f(x,y,z)\,dV';
-        s.hint=['Use 1 for volume or enter a density for mass. Set the inner limits from the outer coordinates. ' ...
-            'Presets replace all inputs.'];
+        s.hint='Volume integral. Use 1 for volume or density for mass. Inner limits may depend on outer variables. Presets replace all inputs.';
         s.note=['Example 0 <= x <= 1, 0 <= y <= x, 0 <= z <= x+y. One solid per line. ' ...
             'For Mass and centre, check the mass in Your result.' pieces];
         s.presets={'Volume below a plane','Integrate a box','Mass and centre - solid'};
@@ -2913,14 +3028,17 @@ switch id
         s.labels{1}='Field [P,Q] or P*dx + Q*dy';
         s.labels{5}='Direction and method';
         s.choices{5}={'Counterclockwise','Clockwise','Verify - counterclockwise','Verify - clockwise'};
-        s.operatorTex='\oint_C P\,dx+Q\,dy=\int\!\!\int_D(Q_x-P_y)\,dA';
-        s.hint=['Enter a smooth planar field. Choose the direction below, even for vertices. ' ...
-            'Verify also integrates around the boundary. Presets replace all inputs.'];
-        s.note=[s.note ' Use Line integrals for a given path.'];
-        s.presets={'Green and direct check','Green - clockwise','Green - curved edges'};
+        s.operatorTex='\oint_{C^+} P\,dx+Q\,dy=\int\!\!\int_D(Q_x-P_y)\,dA';
+        s.hint='Green (2D Stokes) computes circulation here, along the loop. Flux measures flow across it. Presets replace all inputs.';
+        s.note=['Use a smooth field. Choose direction even for vertices. Verify checks the boundary directly. ' s.note ' Use Line integrals for a given path.'];
+        s.presets={'Green and direct check','Green - clockwise','Green - curved edges',...
+            'Unit circle - flow along the rim','Unit circle - flow across the rim'};
+        disk='-1 <= x <= 1, -sqrt(1-x^2) <= y <= sqrt(1-x^2)';
         s.examples={{'[y^2,3*x+y]','[0,0] -> [3,0] -> [2,1] -> [0,1]','dy dx','','Verify - counterclockwise'},...
             {'-2*y*dx+x*dy','-1 <= x <= 1, 0 <= y <= 2','dx dy','','Clockwise'},...
-            {'[x-y,x*y]','0 <= x <= 1, x^2 <= y <= x','dy dx','','Counterclockwise'}};
+            {'[x-y,x*y]','0 <= x <= 1, x^2 <= y <= x','dy dx','','Counterclockwise'},...
+            {'[-y,x]',disk,'dy dx','','Counterclockwise'},...
+            {'[x,y]',disk,'dy dx','','Counterclockwise'}};
 end
 s.demo=s.examples{1};
 end
@@ -3268,33 +3386,68 @@ raw=regexprep(raw,'^[A-Za-z]\w*(?:\([xyz](?:,\s*[xyz])*\))?\s*=(?!=)','');
 ok=wholeSpaceVC(raw);
 end
 
-function [total,L,first,sumParts]=nestedVC6(f,vars,parts)
-% Bounds and variables are stored outside in. Evaluate inside out.
+function [total,L,first,sumParts]=nestedVC6(f,vars,parts,singleLabel)
+% Bounds are outside in. Keep each definite result so the remaining
+% integrals can be displayed without integrating the expression again.
+if nargin<4,singleLabel='';end
 n=numel(vars);sumParts=sym(zeros(1,numel(parts)));L={};first=sumParts;
 for k=1:numel(parts)
-    B=parts{k};g=f{k};left='';right='';
-    for j=1:n
-        left=[left '\int_{' tx(B(j,1)) '}^{' tx(B(j,2)) '}']; %#ok<AGROW>
-        right=['\,d' tx(vars(j)) right]; %#ok<AGROW>
-    end
-    name=sprintf('I_{%d}',k);
-    L=[L {['#Region ' num2str(k) ' - setup'],[name '=' left '\left(' tx(g) '\right)' right]}]; %#ok<AGROW>
+    B=parts{k};chain=sym(zeros(1,n+1));chain(end)=f{k};
     for j=n:-1:1
-        [g,steps]=lineIntegralVC(g,vars(j),B(j,1),B(j,2),k);
+        g=pathValueVC(chain(j+1),vars(j),B(j,1),B(j,2),k);
         if hasUnresolvedVC6(g,vars(j))
             error('VC:Unresolved','No closed form at the %s step in region %d. Try another order or split the bounds.',char(vars(j)),k);
         end
-        steps{1}=sprintf('#Region %d - integrate %s',k,char(vars(j)));
-        L=[L steps]; %#ok<AGROW>
-        if j==n,first(k)=g;end
+        chain(j)=g;
     end
-    sumParts(k)=g;
+    first(k)=chain(n);sumParts(k)=chain(1);
+    name=sprintf('I_{%d}',k);
+    if isscalar(parts) && ~isempty(singleLabel),name=singleLabel;end
+    order=arrayfun(@(i)char(vars(i)),n:-1:1,'UniformOutput',false);
+    heading=sprintf('#Region %d - integrate %s',k,strjoin(order,', '));
+    L=[L {heading} iteratedWorkVC(name,vars,B,chain)]; %#ok<AGROW>
 end
 total=simplify(sum(sumParts));
 if numel(parts)>1
     L{end+1}='#Combine the regions';
     for k=1:numel(parts),L{end+1}=[sprintf('I_{%d}=',k) tx(sumParts(k))];end %#ok<AGROW>
     L{end+1}=['I=\sum_{j=1}^{' num2str(numel(parts)) '}I_j=' tx(total)];
+end
+end
+
+function L=iteratedWorkVC(name,vars,B,chain)
+% chain(j) is what remains after integrating variables end down to j.
+% Retain every outer bound and differential during endpoint evaluation.
+n=numel(vars);L={};left='';right='';
+bounds=cell(1,n);differentials=cell(1,n);
+for j=1:n
+    bounds{j}=left;differentials{j}=right;
+    left=[left '\int_{' tx(B(j,1)) '}^{' tx(B(j,2)) '}']; %#ok<AGROW>
+    right=['\,d' tx(vars(j)) right]; %#ok<AGROW>
+end
+L{1}=[name '=' left '\left(' tx(chain(end)) '\right)' right];
+for j=n:-1:1
+    a=B(j,1);b=B(j,2);value=chain(j);
+    [matched,H,hi,lo]=primitiveVC(chain(j+1),vars(j),a,b,value);
+    outer=bounds{j};d=differentials{j};
+    if matched
+        L{end+1}=['=' outer '\left[' tx(H) '\right]_{' tx(a) '}^{' tx(b) '}' d]; %#ok<AGROW>
+        if ~isequal(lo,sym(0))
+            diffText=['\left(' tx(hi) '\right)-\left(' tx(lo) '\right)'];
+            if j>1
+                L{end+1}=['=' outer '\left(' diffText '\right)' d]; %#ok<AGROW>
+            else
+                L{end+1}=['=' diffText]; %#ok<AGROW>
+            end
+        end
+    else
+        L{end+1}=['!Evaluate the definite integral in ' char(vars(j)) ' directly. Check any changes of formula.']; %#ok<AGROW>
+    end
+    if j>1
+        L{end+1}=['=' outer '\left(' tx(value) '\right)' d]; %#ok<AGROW>
+    else
+        L{end+1}=['=' tx(value)]; %#ok<AGROW>
+    end
 end
 end
 
@@ -3344,14 +3497,7 @@ if ~any(ismember(symvar(curl),q))
 end
 end
 
-function r=verifyGreenVC6(r,vars,parts,V,dir)
-% Compute the boundary separately, using the original P,Q. For a polygon
-% keep its actual edges, not the artificial seams of the slice partition.
-p=sym('t');index=0;
-while ismember(p,symvar([r.field reshape(vertcat(parts{:}),1,[])]))
-    index=index+1;p=sym(['t' num2str(index)]);
-end
-old=assumptions(p);restore=onCleanup(@()restoreVC(p,old));assume(p,'real');
+function legs=greenEdgesVC6(p,vars,parts,V,dir)
 legs={};
 if ~isempty(V)
     next=[2:size(V,1) 1];
@@ -3376,6 +3522,17 @@ else
         legs=[legs paths]; %#ok<AGROW>
     end
 end
+end
+
+function r=verifyGreenVC6(r,vars,parts,V,dir)
+% Compute the boundary separately, using the original P,Q. For a polygon
+% keep its actual edges, not the artificial seams of the slice partition.
+p=sym('t');index=0;
+while ismember(p,symvar([r.field reshape(vertcat(parts{:}),1,[])]))
+    index=index+1;p=sym(['t' num2str(index)]);
+end
+old=assumptions(p);restore=onCleanup(@()restoreVC(p,old));assume(p,'real');
+legs=greenEdgesVC6(p,vars,parts,V,dir);
 steps={'#Independent boundary integral',...
     '!Traverse each edge in the selected direction. Contributions on shared edges cancel.',...
     ['\int_C P\,dx+Q\,dy=\int_0^1\mathbf F(\mathbf r)\cdot\mathbf r^{\prime}\,d' tx(p)]};
@@ -3391,8 +3548,11 @@ for j=1:numel(legs)
     end
     steps=[steps {['#Edge ' num2str(count)],...
         ['\mathbf r(' tx(p) ')=' vecVC(path)],...
-        ['\mathbf r^{\prime}=' vecVC(der)],...
-        ['\mathbf F(\mathbf r)=' vecVC(F)]} lines(2:end) ...
+        ['\mathbf r^{\prime}=' vecVC(der)]} fixedStepsVC(path,p) {...
+        ['d\mathbf r=(dx,dy)=' vecVC(der) '\,d' tx(p)],...
+        ['\mathbf F(\mathbf r)=' vecVC(F)],...
+        ['\mathbf F\cdot d\mathbf r=\left[' workProductsVC(F,der) '\right]\,d' tx(p)],...
+        ['=\left(' tx(f) '\right)\,d' tx(p)]} lines(2:end) ...
         {['W_{' num2str(count) '}=' tx(val)]}]; %#ok<AGROW>
     total=total+val;
 end
@@ -3463,6 +3623,8 @@ try
         end
         g.parts{k}=h;
     end
+    g.centre=[];
+    if ~isempty(r.centre) && realFiniteVC(r.centre),g.centre=double(r.centre);end
     if g.solid
         r.graphs={'Solid and inner bounds','Projected region'};
         r.checks{end+1}='!The orange segment runs between the inner limits. Project onto the other two axes to check the remaining bounds.';
@@ -3481,6 +3643,21 @@ try
             r.checks{end+1}='!Height plot unavailable for this expression. The integral is computed symbolically, independently of the graph.';
         end
     end
+    if orientation~=0 && ~isempty(r.result) && (~isempty(r.vertices)||isscalar(regions)) ...
+            && all(ismember(symvar(r.field),r.q))
+        % Only compare across one real rim, never across internal split lines.
+        try
+            trace=greenTraceVC6(r,vars,regions,orientation);
+            if ~isempty(trace)
+                g.trace=trace;
+                r.graphs{end+1}='Along vs across the boundary';
+                g.tracePage=numel(r.graphs);
+                r.checks{end+1}='!The dot marks the start. Only the along component contributes to circulation. Reversing travel flips it but leaves the outward component unchanged.';
+            end
+        catch
+            r.checks{end+1}='!Boundary components could not be sampled. Use the region and curl plots to check orientation.';
+        end
+    end
     r.plot=@(ax,page,scale)drawRegionVC6(ax,page,scale,g);
 catch
     r.graphs={};r.plot=[];
@@ -3488,12 +3665,63 @@ catch
 end
 end
 
+function trace=greenTraceVC6(r,vars,regions,orientation)
+% Use the exact same paths as the independent boundary check. Only the
+% distance axis is approximated with chords. Tangents use the derivative.
+trace=[];p=sym('t');
+old=assumptions(p);restore=onCleanup(@()restoreVC(p,old));assume(p,'real');
+legs=greenEdgesVC6(p,vars,regions,r.vertices,orientation);
+t=(1-cos(linspace(0,pi,161)'))/2;m=(t(1:end-1)+t(2:end))/2;
+d=0;path=[];arrows=[];values=[];
+for j=1:numel(legs)
+    a=legs{j};v=diff(a,p);if zeroVC(v),continue;end
+    P=[sampleDrawVC(a(1),p,{t}),sampleDrawVC(a(2),p,{t})];
+    X=sampleDrawVC(a(1),p,{m});Y=sampleDrawVC(a(2),p,{m});
+    U=sampleDrawVC(v(1),p,{m});V=sampleDrawVC(v(2),p,{m});
+    A=sampleDrawVC(r.field(1),r.q,{X,Y});B=sampleDrawVC(r.field(2),r.q,{X,Y});
+    speed=hypot(U,V);
+    if ~realFiniteVC([P(:);X;Y;A;B;speed]) || any(speed==0),return;end
+    along=(A.*U+B.*V)./speed;
+    across=orientation*(A.*V-B.*U)./speed;
+    % Round away projection noise for tangential or purely normal fields.
+    tol=64*eps(hypot(A,B));
+    along(abs(along)<tol)=0;across(abs(across)<tol)=0;
+    dist=[0;cumsum(hypot(diff(P(:,1)),diff(P(:,2))))];
+    if dist(end)==0,continue;end
+    s=(dist(1:end-1)+dist(2:end))/2;
+    [~,k]=min(abs(s-dist(end)*[.18 .55 .84]),[],1);
+    arrows=[arrows;X(k) Y(k) A(k) B(k)]; %#ok<AGROW>
+    path=[path;P]; %#ok<AGROW>
+    values=[values;d+s along across;NaN NaN NaN]; %#ok<AGROW>
+    d=d+dist(end);
+end
+if d==0 || ~realFiniteVC(d),return;end
+trace=struct('arrows',arrows,'path',path,'values',values,'length',d);
+end
+
+function drawTraceVC6(ax,g,ink,blue,orange,scale)
+v=g.values;
+a=plot(ax,v(:,1),v(:,2),'Color',orange,'LineWidth',2.6,'Tag','greenAlong');
+b=plot(ax,v(:,1),v(:,3),'--','Color',blue,'LineWidth',1.8,'Tag','greenAcross');
+xlim(ax,[0 g.length]);y=v(:,2:3);lo=min([0;y(:)]);hi=max([0;y(:)]);
+pad=.12*(hi-lo);if pad==0,pad=1;end
+ylim(ax,[lo-pad hi+pad]);grid(ax,'on')
+xlabel(ax,'Distance s from the start dot');ylabel(ax,'Field component');
+title(ax,{'Circulation uses the along component','Outward flux uses the across component'},'Color',ink);
+legend(ax,[a b],{'Along  F \cdot T','Across  F \cdot n_{out}'},'Orientation','horizontal',...
+    'Location','southoutside','TextColor',ink,'Color','white','FontSize',round(10*scale),'Box','off');
+end
+
+
 function drawRegionVC6(ax,page,scale,g)
 cla(ax,'reset');hold(ax,'on');grid(ax,'on')
 ink=[.10 .18 .27];teal=[0 .39 .38];orange=[.87 .30 .04];blue=[.09 .33 .72];
 set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
     'FontSize',round(13*scale),'GridAlpha',.15,'Box','on');
 v=g.names;
+if isfield(g,'tracePage') && page==g.tracePage
+    drawTraceVC6(ax,g.trace,ink,blue,orange,scale);hold(ax,'off');return
+end
 if page>1+g.solid
     drawHeightVC6(ax,scale,g.sheets{page-1-g.solid},ink,blue,orange);
     hold(ax,'off');return
@@ -3514,10 +3742,17 @@ if g.solid && page==1
 else
     [names,order]=sort(v(1:2));xlabel(ax,names(1));ylabel(ax,names(2));
     points=cellfun(@(h)h.outline(:,order),g.parts,'UniformOutput',false);
+    if isfield(g,'trace'),points={g.trace.path};end
     allP=vertcat(points{:});lo=min(allP,[],1);hi=max(allP,[],1);
     span=hi-lo;span(span==0)=1;pad=.10*span;
     xlim(ax,[lo(1)-pad(1),hi(1)+pad(1)]);ylim(ax,[lo(2)-pad(2),hi(2)+pad(2)]);
     aspect=max(span,.35*max(span));pbaspect(ax,[aspect max(aspect)]);
+    if isfield(g,'trace')
+        % Keep field arrows and tangents in the same physical scale.
+        daspect(ax,[1 1 1]);pbaspect(ax,'auto');
+        pad=.15*max(span);
+        xlim(ax,[lo(1)-pad,hi(1)+pad]);ylim(ax,[lo(2)-pad,hi(2)+pad]);
+    end
     for k=1:numel(points)
         p=points{k};
         patch(ax,p(:,1),p(:,2),[.80 .93 .91],'EdgeColor',teal,'LineWidth',1.8);
@@ -3528,8 +3763,20 @@ else
             plot(ax,p(:,1),p(:,2),'-o','Color',orange,'LineWidth',3,'MarkerFaceColor',orange,'MarkerEdgeColor','w');
         else
             p=points{k};
-            if g.dir*(order(2)-order(1))<0,p=flipud(p);end
-            boundaryArrowsVC6(ax,p,span./aspect*max(aspect),orange);
+            units=span./aspect*max(aspect);
+            if isfield(g,'trace')
+                units=max(span)*[1 1];
+                f=g.trace.arrows;len=max(hypot(f(:,3),f(:,4)));
+                if len>0
+                    a=.12*max(span)/len;
+                    quiver(ax,f(:,1),f(:,2),a*f(:,3),a*f(:,4),0,'Color',ink,...
+                        'MaxHeadSize',.8,'LineWidth',1.6,'Tag','greenField');
+                end
+                plot(ax,p(1,1),p(1,2),'o','MarkerSize',8,'MarkerFaceColor',ink,'MarkerEdgeColor','w');
+            elseif g.dir*(order(2)-order(1))<0
+                p=flipud(p);
+            end
+            boundaryArrowsVC6(ax,p,units,orange);
         end
     end
     label='Region D';if g.solid,label=['Projection onto the ' names '-plane'];end
@@ -3537,7 +3784,23 @@ else
     if g.dir~=0
         label='Counterclockwise';if g.dir<0,label='Clockwise';end
         heading={'Boundary of D',[label ' around each piece']};
+        if isfield(g,'trace')
+            heading={[label ' around D'],'Orange = travel   |   Dark arrows = F'};
+            if len==0,heading{2}='Orange = travel   |   F is zero at samples';end
+        end
     end
+end
+if ~isempty(g.centre)
+    % Centre coordinates use physical x,y,z order even for a y,z projection.
+    c=g.centre(ismember('xyz',names));
+    args=num2cell(c);
+    if numel(c)==3
+        h=plot3(ax,args{:},'p');
+    else
+        h=plot(ax,args{:},'p');
+    end
+    set(h,'MarkerSize',16,'MarkerFaceColor',ink,'MarkerEdgeColor','w','LineWidth',1.2,'Tag','massCentre');
+    heading{1}=[heading{1} '   |   Star = centre of mass'];
 end
 title(ax,heading,'Color',ink,'Interpreter','none');hold(ax,'off')
 end
@@ -3641,7 +3904,11 @@ end
 if ~isempty(unit)
     r.checks{end+1}=['!The height graph is per unit ' char(factor) '. Multiply its integral by ' char(factor) ' to recover the result.'];
 end
-r.checks{end+1}='!Teal heights add and red heights subtract. The plot is sampled. The displayed integral comes from the calculation in Working.';
+if g.dir<0
+    r.checks{end+1}='!The heights show the original curl for positive orientation. For clockwise travel, teal subtracts and red adds.';
+else
+    r.checks{end+1}='!Teal heights add and red heights subtract. The plot is sampled. The displayed integral comes from the calculation in Working.';
+end
 end
 
 function curlTitleVC(ax,p,scale,ink)
@@ -3770,6 +4037,7 @@ function rgb=heightColorsVC6(z,peak)
 a=sqrt(abs(z)/peak);rgb=zeros([size(z) 3]);pos=[0 .39 .38];neg=[.76 .16 .17];
 for j=1:3
     target=pos(j)*ones(size(z));target(z<0)=neg(j);
+    target(z==0)=.92;
     rgb(:,:,j)=.92+(target-.92).*(.28+.72*a);
 end
 end
@@ -3782,28 +4050,28 @@ dir={'Outward','Inward'};demoBox='0 <= x <= 2, -1 <= y <= 2, 1 <= z <= 3';
 limits='For example 0 <= x <= 2, abs(y) <= 1, 0 <= z <= 3. Use a smooth field and constant limits on each axis.';
 switch id
     case 14
-        s.operatorTex='d\mathbf S=\pm(\mathbf r_u\times\mathbf r_v)\,du\,dv';
+        s.operatorTex='I=\int\!\!\int_S f\,dS\quad\Phi=\int\!\!\int_S\mathbf F\cdot\mathbf n\,dS';
         s.labels={'Scalar f or vector [P,Q,R]','Surface, e.g. z=x+y or [u,v,u*v]','Bounds, outer variable first','Normal',mine};
         s.heights=[48 45 64 34 34];s.choices={[],[],[],{'Positive','Negative'},[]};
-        s.hint='Use 1 for area, f for a scalar integral or [P,Q,R] for flux. Presets replace all inputs.';
+        s.hint='Use 1 for surface area or f for weighted area. A vector [P,Q,R] gives flux through S. The normal sets its sign. Presets replace all inputs.';
         s.note='For z=x+y try 0 <= x <= 1, x <= y <= 2. For [u,v,u*v] give u,v bounds. Positive points toward the solved axis or along r_u cross r_v. Scalar integrals ignore the sign.';
         s.presets={'Flux through a graph','Area of a patch','Flux on a cylinder'};
         s.examples={{'[x,2*y,z]','z=2+x-y','0 <= x <= 2, 0 <= y <= x','Positive',''},...
             {'1','[u,v,u+2*v]','0 <= u <= 2, 0 <= v <= 3','Positive',''},...
             {'[x,y,0]','[2*cos(u),2*sin(u),v]','0 <= u <= 2*pi, 0 <= v <= 3','Positive',''}};
     case 15
-        s.operatorTex='\Phi_{\rm out}=\int_V \nabla\cdot\mathbf F\,dV';
+        s.operatorTex=boxTheoremVC7(false);
         s.labels={field,box,'Normals',mine};s.heights=[54 80 34 34];s.choices={[],[],dir,[]};
-        s.hint='Closed box. Compare the six face fluxes with the divergence integral. Presets replace all inputs.';
+        s.hint='Gauss'' theorem (divergence theorem). Compare flux through a closed box with divergence integrated inside. Presets replace all inputs.';
         s.note=[limits ' Inward reverses the total flux.'];
         s.presets={'Gauss - closed box','Gauss - inward flux'};
         s.examples={{'[x^2,y*z,z]',demoBox,'Outward',''},...
             {'[x+y,y,z^2]','abs(x) <= 1, 0 <= y <= 3, 0 <= z <= 2','Inward',''}};
     case 16
-        s.operatorTex='\oint_C\mathbf F\cdot d\mathbf r=\int_S(\nabla\times\mathbf F)\cdot d\mathbf S';
+        s.operatorTex=boxTheoremVC7(true);
         s.labels={field,box,'Missing face','Normals',mine};s.heights=[54 72 34 34 34];s.pairs=3;
         faces={'z max','z min','x min','x max','y min','y max'};s.choices={[],[],faces,dir,[]};
-        s.hint='Open box. Compare circulation around the rim with curl flux through the remaining faces. Presets replace all inputs.';
+        s.hint='Stokes extends Green to 3D. Circulation along the rim equals flux of curl through the open surface. Presets replace all inputs.';
         s.note=[limits ' Choose the omitted face by its fixed coordinate. Normals on the other faces set the rim direction.'];
         s.presets={'Stokes - open top','Stokes - open side'};
         s.examples={{'[-y,x,z*x]',demoBox,'z max','Outward',''},...
@@ -3940,14 +4208,18 @@ r.working=[{'#Parametrize the surface','!Differentiate the position in the state
 along=atVC(f,r.q,R);d=['\,d' char(vars(2)) '\,d' char(vars(1))];
 if isscalar(f)
     jac=simplify(sqrt(sum(N.^2)));g=simplify(along*jac);
-    r.working=[r.working {'#Scalar area element',['dS=\|\mathbf N\|' d],['\|\mathbf N\|=' tx(jac)],...
+    r.working=[r.working {'#Scalar area element',...
+        ['I=\int\!\!\int_S f\,dS=\int\!\!\int_D f(\mathbf r)\|\mathbf N\|' d],...
+        ['dS=\|\mathbf N\|' d],['\|\mathbf N\|=' tx(jac)],...
         ['f(\mathbf r)=' tx(along)],['g=f(\mathbf r)\|\mathbf N\|=' tx(g)]}];
     label='I';N=[];
     note='!The scalar uses true surface area. Reversing the orientation leaves the integral unchanged.';
     r.jacobian=jac;
 else
     N=sgn*N;g=simplify(sum(along.*N));
-    r.working=[r.working {'#Oriented flux',['d\mathbf S=' chooseVC7(sgn>0,'','-') '\mathbf N' d]} ...
+    r.working=[r.working {'#Oriented flux',...
+        ['\Phi=\int\!\!\int_S\mathbf F\cdot\mathbf n\,dS=\int\!\!\int_D \mathbf F(\mathbf r)\cdot\mathbf N_{\rm chosen}' d],...
+        ['d\mathbf S=' chooseVC7(sgn>0,'','-') '\mathbf N' d]} ...
         resultVC('\mathbf F(\mathbf r)',along) resultVC('\mathbf N_{\rm chosen}',N) ...
         resultVC('g=\mathbf F(\mathbf r)\cdot\mathbf N_{\rm chosen}',g)];
     label='\Phi';note='!Flux counts signed crossings. A tangential field contributes zero. Reversing the normal changes the sign.';
@@ -3976,25 +4248,34 @@ r.checks{end+1}='!Check that the map covers the surface once, with nonzero cross
 r=patchGraphVC7(r,R,vars,r.regions,N);
 end
 
+function tex=boxTheoremVC7(stokes)
+if stokes
+    tex='\oint_C\mathbf F\cdot d\mathbf r=\int\!\!\int_S(\nabla\times\mathbf F)\cdot\mathbf n\,dS';
+else
+    tex='\int\!\!\int_{\partial V}\mathbf F\cdot\mathbf n\,dS=\int\!\!\int\!\!\int_V\nabla\cdot\mathbf F\,dV';
+end
+end
+
 function r=boxSolveVC7(r,b,miss,sgn)
 % Only the geometry is shared. Each side is integrated from the field.
 F=r.field;q=r.q;letters='xyz';[D,C,J]=firstOperatorsVC(F,q);
 if miss
     H=C;name='\mathbf C';r.curl=C;
     r.working=[{'#Stokes'' theorem','!Assume continuous first partials near the oriented faces and rim. Adjacent edges cancel in pairs. Only the rim remains.',...
-        '\oint_C\mathbf F\cdot d\mathbf r=\int_S(\nabla\times\mathbf F)\cdot d\mathbf S'} ...
+        boxTheoremVC7(true)} ...
         curlStepsVC(F,q,C,'\mathbf F')];
     r.reuse={'Curl field',C;'Vector field',F};
 else
     H=F;name='\mathbf F';r.divergence=D;
     r.working={'#Gauss'' theorem','!Check continuous first partials throughout the solid and near all faces. The divergence gives net outward flux per unit volume.',...
-        '\Phi_{\rm out}=\int_V \nabla\cdot\mathbf F\,dV',...
+        boxTheoremVC7(false),...
+        '!The normal in this formula points outward. For inward flux reverse the sign after integration.',...
         '\nabla\cdot\mathbf F=P_x+Q_y+R_z'};
     for j=1:3
         r.working{end+1}=['\partial_' letters(j) '\left(' tx(F(j)) '\right)=' tx(J(j,j))];
     end
     r.working{end+1}=['\nabla\cdot\mathbf F=' tx(D)];
-    [volume,L]=nestedVC6({D},q,{b});r.working=[r.working L];
+    [volume,L]=nestedVC6({D},q,{b},'\Phi_{\rm out}');r.working=[r.working L];
     r.volume=volume;r.reuse={'Divergence',D;'Vector field',F};
     if sgn<0
         r.working=[r.working {'!For inward flux, negate the volume result once.',...
@@ -4002,7 +4283,9 @@ else
     end
 end
 r.working=[r.working {'#Orient the faces',['!' r.orientation ' normals. For outward orientation use minus on a lower face and plus on an upper face. Reverse both signs for inward.'],...
-    '!Fix one coordinate on each face. Project onto its normal and integrate over the other two coordinates.'}];
+    '!Fix one coordinate on each face. Project onto its normal and integrate over the other two coordinates.',...
+    ['I_k=\int\!\!\int_{S_k}' name '\cdot\mathbf n\,dS']}];
+if miss,r.working{end+1}='\mathbf C=\nabla\times\mathbf F';end
 faces=setdiff(1:6,miss);values=sym(zeros(1,numel(faces)));r.faceIDs=faces;
 for k=1:numel(faces)
     face=faces(k);j=ceil(face/2);side=2-mod(face,2);signFace=sgn*(2*side-3);
@@ -4011,13 +4294,12 @@ for k=1:numel(faces)
     g=signFace*atVC(H(j),q(j),fixed);
     partial=definiteVC7(g,q(v),b(v,1),b(v,2));
     values(k)=definiteVC7(partial,q(u),b(u,1),b(u,2));
-    inner=intTexVC7(g,q(v),b(v,:));outer=intTexVC7(partial,q(u),b(u,:));
+    nameI=sprintf('I_{%d}',k);
+    faceWork=iteratedWorkVC(nameI,q(other),b(other,:),[values(k) partial g]);
     r.working=[r.working {sprintf('#Face %d - %s %s',k,letters(j),chooseVC7(side==1,'min','max')),...
         [letters(j) '=' tx(fixed) ',\quad\mathbf n=' vecVC(normal)],...
         [name '\cdot\mathbf n=' tx(g)],...
-        ['dS=d' letters(v) '\,d' letters(u)],...
-        [inner '=' tx(partial)],...
-        ['I_{' num2str(k) '}=' outer '=' tx(values(k))]}];
+        ['dS=d' letters(v) '\,d' letters(u)]} faceWork];
 end
 r.faceFlux=values;total=simplify(sum(values));
 r.working=[r.working sumVC7('Face fluxes','I','\Phi_S',values,total)];
@@ -4054,20 +4336,39 @@ P=sym(zeros(5,3));
 for k=1:3,P(:,k)=b(k,idx(:,k)).';end
 r.rim=P;r.working=[r.working {'#Induced rim direction',...
     '!Follow the right-hand rule on the retained faces. The omitted face would traverse the shared edges in reverse.',...
-    '!Integrate the original field. Only one coordinate changes on a straight box edge.',...
+    '!Use the original field. The displacement is a small step along the edge. Fixed coordinates give zero displacement in those directions.',...
+    'd\mathbf r=(dx,dy,dz),\qquad\mathbf F=(P,Q,R)',...
     '\mathbf F\cdot d\mathbf r=P\,dx+Q\,dy+R\,dz'}];
 edges=sym(zeros(1,4));q=r.q;letters='xyz';
 for k=1:4
     a=P(k,:);c=P(k+1,:);j=find(idx(k,:)~=idx(k+1,:));fixed=setdiff(1:3,j);
-    g=atVC(r.field(j),q(fixed),a(fixed));
+    path=a;path(j)=q(j);
+    along=atVC(r.field,q(fixed),a(fixed));
+    g=along(j);
     edges(k)=definiteVC7(g,q(j),a(j),c(j));
+    edgeWork=iteratedWorkVC(sprintf('W_{%d}',k),q(j),[a(j) c(j)],[edges(k) g]);
     r.working=[r.working {sprintf('#Rim edge %d - vary %s',k,letters(j)),...
-        [vecVC(a) '\longrightarrow' vecVC(c)],...
-        ['\mathbf F\cdot d\mathbf r=\left(' tx(g) '\right)d' letters(j)],...
-        ['W_{' num2str(k) '}=' intTexVC7(g,q(j),[a(j) c(j)]) '=' tx(edges(k))]}];
+        [vecVC(a) '\longrightarrow' vecVC(c)]} ...
+        rimStepsVC7(path,q(j),j,r.field,along,idx(k,j)==2) edgeWork];
 end
 r.edgeWork=edges;total=simplify(sum(edges));
 r.working=[r.working sumVC7('Rim circulation','W','W_C',edges,total)];
+end
+
+function rows=rimStepsVC7(path,p,j,field,along,decreasing)
+% Use the varying coordinate itself. Reverse travel changes the bounds only.
+components='PQR';ds={'0','0','0'};ds{j}=['d' char(p)];
+terms={'P\cdot 0','Q\cdot 0','R\cdot 0'};terms{j}=[components(j) '\,' ds{j}];
+rows=[fixedStepsVC(path,p) {...
+    ['d\mathbf r=(dx,dy,dz)=\left(' strjoin(ds,', ') '\right)']} ...
+    resultVC('\mathbf F(x,y,z)',field) resultVC(['\mathbf F' vecVC(path)],along) {...
+    ['\mathbf F\cdot d\mathbf r=' strjoin(terms,'+')],...
+    ['=' components(j) vecVC(path) '\,' ds{j} '=\left(' tx(along(j)) '\right)\,' ds{j}]}];
+if zeroVC(along(j))
+    rows{end+1}='!The field has no component along this edge, so its work is zero.';
+elseif decreasing
+    rows{end+1}='!The limits run from the start to the end of the edge. They already account for the negative direction.';
+end
 end
 
 function V=definiteVC7(g,x,a,b)
@@ -4076,10 +4377,6 @@ if hasUnresolvedVC6(V,x)||contains(char(V),{'NaN','Inf','undefined','infinity'})
         (isempty(symvar(V))&&~realFiniteVC(V))
     error('VC:Integral','No finite closed form in %s. Check the original integrand, domain and limits.',char(x));
 end
-end
-
-function s=intTexVC7(g,v,ab)
-s=['\int_{' tx(ab(1)) '}^{' tx(ab(2)) '}\left(' tx(g) '\right)\,d' char(v)];
 end
 
 function L=sumVC7(title,letter,label,v,total)
@@ -4130,7 +4427,73 @@ if miss
 else
     r.checks{end+1}='!Compare the blue arrows on opposite faces. A positive component of F contributes opposite signs on those faces.';
 end
-r.graphs=g.heading(1);r.plot=@(ax,~,scale)drawSurfaceVC7(ax,scale,g);
+r.graphs=g.heading(1);
+% Every bar is an integral. No local flux density is inferred from a face total.
+if isfield(r,'faceFlux') && ~isempty(r.result)
+    vals=r.faceFlux;
+    if miss,vals=[vals r.edgeWork];end
+    if isempty(symvar([vals r.result r.direct])) && realFiniteVC([vals r.result r.direct])
+        g.values=double(vals);g.ids=r.faceIDs;
+        if any(g.values~=0)
+            if miss
+                g.sumLabels={['Faces     Curl flux ' totalLabelVC7(r.result)],...
+                    ['Rim     Circulation ' totalLabelVC7(r.direct)]};
+                r.graphs{2}='Curl flux and rim circulation';
+                r.checks{end+1}='!Sum the faces and rim edges separately. Each group gives the same total. Edge 1 starts at the dark dot. The sign beside the axis is the travel direction.';
+            else
+                g.sumLabels={['Net flux of F ' totalLabelVC7(r.direct)],...
+                    [name ' normals']};
+                r.graphs{2}='Flux through each face';
+                r.checks{end+1}='!Each bar is net flux through one whole face. Opposite signs can cancel even when the flow is large.';
+            end
+        elseif miss
+            g.heading{1}='Every face and edge integral is zero';
+        else
+            g.heading{1}='Net flux is zero on each face';
+        end
+    end
+end
+r.plot=@(ax,page,scale)drawSurfaceVC7(ax,scale,g,page);
+end
+
+function s=totalLabelVC7(value)
+x=double(value);digits=sprintf('%.5g',x);
+if str2double(digits)==x && numel(tx(value))<=7
+    s=['= ' digits];
+else
+    s=[char(8776) ' ' digits];
+end
+end
+
+function drawTotalsVC7(ax,g,scale,ink,teal)
+% Edge order is the same as in Working. Grouping and the separate totals
+% distinguish two equal calculations from a sum of all nine contributions.
+labels={'x min','x max','y min','y max','z min','z max'};labels=labels(g.ids);
+v=g.values;pos=1:numel(v);peak=max(abs(v));red=[.77 .16 .16];gray=[.46 .5 .54];
+if ~isempty(g.rim)
+    delta=diff(g.rim);xyz='xyz';pos(6:9)=7:10;
+    for k=1:4
+        [~,dim]=max(abs(delta(k,:)));dir='+';if delta(k,dim)<0,dir='-';end
+        labels{5+k}=sprintf('Edge %d (%s%c)',k,dir,xyz(dim));
+    end
+    yline(ax,6,':','Color',gray,'LineWidth',1.2);
+end
+colors=repmat(gray,numel(v),1);
+colors(v>0,:)=repmat(teal,nnz(v>0),1);
+colors(v<0,:)=repmat(red,nnz(v<0),1);
+bars=barh(ax,pos,v,.57,'FaceColor','flat','EdgeColor','none','Tag','signedTotals');
+bars.CData=colors;
+set(ax,'YDir','reverse','YGrid','off','YTick',pos,'YTickLabel',labels,...
+    'TickLabelInterpreter','none','FontSize',round(12*scale),'TickLength',[0 0]);
+ylim(ax,[.35 pos(end)+.65]);xlim(ax,[min([0 v])-.12*peak max([0 v])+.12*peak]);
+xline(ax,0,'-','Color',gray);
+if any(v==0)
+    plot(ax,zeros(1,nnz(v==0)),pos(v==0),'o','MarkerSize',5,...
+        'MarkerFaceColor',gray,'MarkerEdgeColor','white','Tag','zeroTotal');
+end
+xlabel(ax,'Signed contribution     (grey dot = zero)','Color',ink);
+title(ax,g.sumLabels,'Color',ink,'Interpreter','none','FontUnits','pixels',...
+    'FontSize',round(15*scale),'FontWeight','bold');
 end
 
 function r=patchGraphVC7(r,R,vars,parts,N)
@@ -4142,6 +4505,7 @@ end
 try
     g.box=false;g.view=[34 26];g.faces=cell(numel(parts),3);g.normals=[];g.rim=[];
     g.heading={'Surface S','Grid follows the two surface parameters'};
+    grids=cell(size(parts));
     t=(1-cos(linspace(0,pi,57)))/2;idx=[15 43];
     if numel(parts)>3,idx=29;end
     lo=inf(1,3);hi=-lo;
@@ -4157,6 +4521,7 @@ try
             lo(j)=min(lo(j),min(v,[],'all'));hi(j)=max(hi(j),max(v,[],'all'));
             g.faces{k,j}=v;
         end
+        grids{k}={U,V};
         if isempty(N),continue;end
         p=zeros(numel(idx)^2,6);
         for j=1:3
@@ -4170,35 +4535,107 @@ try
     span=max(hi-lo);if ~isfinite(span)||span<=0,return;end
     if ~isempty(g.normals)
         g.heading={'Oriented surface S','Blue arrows show the normal direction n'};
+        % Show an oriented patch obliquely from its normal side when
+        % the normals largely agree. Otherwise retain the overview.
+        n=mean(g.normals(:,4:6),1);
+        if norm(n)>.75
+            if hypot(n(1),n(2))>.1,g.view(1)=atan2d(n(1),-n(2))+55;end
+            if n(3)<0,g.view(2)=-g.view(2);end
+        end
         g.normals(:,4:6)=.18*span*g.normals(:,4:6);
         r.checks{end+1}='!Check that the arrows point to the requested side of S. Their length is for display only.';
     else
         r.checks{end+1}='!Check the extent of S. The grid follows the parameter lines, so its cells can have different areas.';
     end
-    r.graphs=g.heading(1);r.plot=@(ax,~,scale)drawSurfaceVC7(ax,scale,g);
+    % Colour the field per unit of *physical* area, independently of
+    % sampling density in parameter space. A failed sample keeps the mesh.
+    g.density={};g.peak=0;
+    try
+        if isempty(N)
+            density=atVC(r.field,r.q,R);
+            if ~isequal(density,sym(1))
+                g.quantity='Scalar field f on S';
+            end
+        else
+            density=simplify(r.integrand/sqrt(sum(N.^2)));
+            g.quantity=['Flux per unit area F ' char(183) ' n'];
+        end
+        if isfield(g,'quantity') && all(ismember(symvar(density),vars))
+            vals=cell(size(parts));
+            for k=1:numel(parts)
+                vals{k}=sampleDrawVC(density,vars,grids{k});
+                if any(~isfinite(vals{k}),'all'),error('VC:Graph','Nonfinite density');end
+                g.peak=max(g.peak,max(abs(vals{k}),[],'all'));
+            end
+            g.density=vals;
+            if isempty(symvar(density))
+                g.heading{1}=[g.quantity ' ' totalLabelVC7(density)];
+            else
+                g.heading{1}=['Colour shows ' lower(g.quantity(1)) g.quantity(2:end)];
+            end
+            if isempty(N)
+                g.heading{2}='Teal positive, red negative, grey zero';
+            else
+                g.heading{2}='Blue arrows show the chosen normal';
+            end
+            r.checks{end+1}='!Teal is positive, red is negative and grey is zero. Colour shows the value per unit of physical area. The mesh follows the surface parameters.';
+        end
+    catch
+        g.density={};
+    end
+    r.graphs=g.heading(1);r.plot=@(ax,page,scale)drawSurfaceVC7(ax,scale,g,page);
 catch
     r.checks{end+1}='!Could not sample this surface on a real, finite grid. Check the domain and bounds.';
 end
 end
 
-function drawSurfaceVC7(ax,scale,g)
-cla(ax,'reset');hold(ax,'on');grid(ax,'on');
+function drawSurfaceVC7(ax,scale,g,page)
+colorbar(ax,'off');cla(ax,'reset');hold(ax,'on');grid(ax,'on');
 ink=[.10 .18 .27];teal=[0 .39 .38];blue=[.09 .30 .75];orange=[.87 .30 .04];
 set(ax,'Color','white','XColor',ink,'YColor',ink,'ZColor',ink,'FontUnits','pixels',...
     'FontSize',round(13*scale),'GridAlpha',.15,'Box','off','Projection','orthographic');
+if page==2,drawTotalsVC7(ax,g,scale,ink,teal);hold(ax,'off');return;end
+if ~g.box && ~isempty(g.density)
+    peak=g.peak;if peak==0,peak=1;end
+    colormap(ax,interp1([-1 0 1],[.77 .16 .16;.86 .88 .9;teal],linspace(-1,1,257)));
+    clim(ax,[-peak peak]);
+    values=vertcat(g.density{:});
+    if max(values,[],'all')>min(values,[],'all')
+        cb=colorbar(ax);cb.Color=ink;
+    end
+end
 for k=1:size(g.faces,1)
     if g.box
         patch(ax,g.faces{k,:},[.32 .74 .69],'FaceAlpha',.18,'EdgeColor',teal,'LineWidth',1.25);
     else
         x=g.faces{k,1};y=g.faces{k,2};z=g.faces{k,3};j=1:7:size(x,1);
-        surf(ax,x,y,z,'FaceColor',[.38 .77 .73],'FaceAlpha',.65,'EdgeColor','none');
+        if isempty(g.density)
+            surf(ax,x,y,z,'FaceColor',[.38 .77 .73],'FaceAlpha',.65,'EdgeColor','none');
+        else
+            surf(ax,x,y,z,g.density{k},'FaceColor','interp','FaceAlpha',.87,...
+                'EdgeColor','none','Tag','surfaceDensity');
+        end
         plot3(ax,x(:,j),y(:,j),z(:,j),'Color',teal,'LineWidth',.6);
         plot3(ax,x(j,:).',y(j,:).',z(j,:).','Color',teal,'LineWidth',.6);
     end
 end
 if ~isempty(g.normals)
     a=num2cell(g.normals,1);
-    quiver3(ax,a{:},0,'Color',blue,'MaxHeadSize',.65,'LineWidth',2,'Tag','surfaceNormals');
+    arrows=quiver3(ax,a{:},0,'Color',blue,'MaxHeadSize',.65,'LineWidth',2,'Tag','surfaceNormals');
+    if ~g.box
+        % A flat quiver head can disappear edge-on. A short cone keeps the
+        % normal direction legible when rotating an equal-scale patch.
+        arrows.ShowArrowHead='off';
+        ring=linspace(0,2*pi,13).';
+        for j=1:size(g.normals,1)
+            base=g.normals(j,1:3);v=g.normals(j,4:6);
+            circle=base+.67*v+.105*norm(v)*[cos(ring) sin(ring)]*null(v).';
+            faces=[ones(12,1) (2:13).' (3:14).'];
+            patch(ax,'Vertices',[base+v;circle],'Faces',faces,'FaceColor',blue,...
+                'EdgeColor','none','Tag','normalTip');
+            plot3(ax,circle(:,1),circle(:,2),circle(:,3),'w-','LineWidth',.75);
+        end
+    end
 end
 if ~isempty(g.rim)
     p=g.rim;plot3(ax,p(:,1),p(:,2),p(:,3),'Color',orange,'LineWidth',1.7);
@@ -4211,8 +4648,13 @@ if ~g.box,daspect(ax,[1 1 1]);end
 xlabel(ax,'x');ylabel(ax,'y');zlabel(ax,'z');
 h=title(ax,g.heading,'Color',ink,'Interpreter','none','FontUnits','pixels','FontSize',round(15*scale));
 h.Units='pixels';
-if h.Extent(3)>max(235,ax.OuterPosition(3)-35)&&~isempty(g.rim)
-    h.String={g.heading{1},'Blue normals, orange rim'};
+if h.Extent(3)>max(235,ax.OuterPosition(3)-35)
+    if ~isempty(g.rim)
+        h.String={'Oriented surface S','Blue normals, orange rim'};
+    elseif ~g.box && ~isempty(g.density)
+        if isempty(g.normals),h.String={'Scalar f on S','Teal +, red -, grey 0'};
+        else,h.String={['Colour = F ' char(183) ' n'],'Blue arrows show n'};end
+    end
 end
 hold(ax,'off');
 end
